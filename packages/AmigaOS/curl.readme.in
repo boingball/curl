@@ -18,8 +18,8 @@ developers.
 This AmigaOS build supports the following protocols:
 
   dict file ftp ftps gopher gophers http https imap imaps
-  ipfs ipns mqtt pop3 pop3s rtsp smb smbs smtp smtps telnet
-  tftp ws wss
+  ipfs ipns mqtt mqtts pop3 pop3s rtsp smtp smtps telnet tftp
+  ws wss
 
 Main features include alt-svc, HSTS, HTTPS proxy support, compression through
 zlib, SSL/TLS and thread-safe operation.
@@ -85,6 +85,16 @@ Release notes
 -------------
 
 @VERSION@ - @BUILD_DATE@
+
+  - Updated to curl 8.24.0 upstream source
+  - curl no longer supports SMB (removed in 8.23.0) or NTLM (removed in
+    8.24.0); 8.22.0 for AmigaOS was already built without them
+  - Socket errors are read from bsdsocket.library itself, so another task
+    can't change them (upstream fix for classic AmigaOS)
+  - Built using GCC 13.2, clib2 and soft-float (no FPU)
+  - Includes five CPU-optimised executable and library variants
+
+8.22.0 - 2026-10-01
 
   - Updated to curl 8.22.0 upstream source
   - Official release superseding the July development build

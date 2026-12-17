@@ -7,7 +7,7 @@
 #   make -f Makefile.amiga aminet
 #   make -f Makefile.amiga aminet-lha
 #   make -f Makefile.amiga release-aminet-lha
-#   make -f Makefile.amiga release-aminet-lha RELEASE_VERSION=8.22.0
+#   make -f Makefile.amiga release-aminet-lha RELEASE_VERSION=8.24.0
 #   make -f Makefile.amiga clean
 #
 SHELL := /bin/bash
