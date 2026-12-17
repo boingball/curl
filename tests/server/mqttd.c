@@ -51,7 +51,7 @@ struct mqttd_configurable {
   bool short_publish;
   bool excessive_remaining;
   bool pingresp_as_connack; /* send PINGRESP with payload instead of CONNACK */
-  bool disconnect_malformed; /* DISCONNECT with nonzero remlen */
+  bool disconnect_malformed; /* DISCONNECT with non-zero remlen */
   unsigned char error_connack;
   unsigned char remlen_connack;
 };
@@ -166,9 +166,9 @@ static void logprotocol(mqttdir dir,
     optr += 2;
     left -= 2;
   }
-  fprintf(output, "%s %s %x %s\n",
+  fprintf(output, "%s %s %lx %s\n",
           dir == FROM_CLIENT ? "client" : "server",
-          prefix, (unsigned int)remlen, data);
+          prefix, (unsigned long)remlen, data);
 }
 
 /* return 0 on success */
@@ -196,7 +196,7 @@ static int connack(FILE *dump, curl_socket_t fd)
 
   rc = swrite(fd, packet, sizeof(packet));
   if(rc > 0) {
-    logmsg("WROTE %zd bytes [%s]", rc, label);
+    logmsg("WROTE %ld bytes [%s]", (long)rc, label);
     loghex(packet, rc);
     logprotocol(FROM_SERVER, label, packet[1], dump,
                 packet, rc);
@@ -221,7 +221,7 @@ static int suback(FILE *dump, curl_socket_t fd, unsigned short packetid)
 
   rc = swrite(fd, packet, sizeof(packet));
   if(rc == sizeof(packet)) {
-    logmsg("WROTE %zd bytes [SUBACK]", rc);
+    logmsg("WROTE %ld bytes [SUBACK]", (long)rc);
     loghex(packet, rc);
     logprotocol(FROM_SERVER, "SUBACK", 3, dump, packet, rc);
     return 0;
@@ -243,7 +243,7 @@ static int puback(FILE *dump, curl_socket_t fd, unsigned short packetid)
 
   rc = swrite(fd, packet, sizeof(packet));
   if(rc == sizeof(packet)) {
-    logmsg("WROTE %zd bytes [PUBACK]", rc);
+    logmsg("WROTE %ld bytes [PUBACK]", (long)rc);
     loghex(packet, rc);
     logprotocol(FROM_SERVER, "PUBACK", 0, dump, packet, rc);
     return 0;
@@ -269,12 +269,12 @@ static int disconnect(FILE *dump, curl_socket_t fd)
     packet[1] = 0x02;
     pktlen = 4;
     label = "DISCONNECT-malformed";
-    logmsg("Sending malformed DISCONNECT with nonzero remaining_length");
+    logmsg("Sending malformed DISCONNECT with non-zero remaining_length");
   }
 
   rc = swrite(fd, packet, pktlen);
   if(rc > 0) {
-    logmsg("WROTE %zd bytes [%s]", rc, label);
+    logmsg("WROTE %ld bytes [%s]", (long)rc, label);
     loghex(packet, rc);
     logprotocol(FROM_SERVER, label, packet[1], dump, packet, rc);
   }
@@ -398,7 +398,7 @@ static int publish(FILE *dump,
 
   rc = swrite(fd, packet, sendamount);
   if(rc > 0) {
-    logmsg("WROTE %zd bytes [PUBLISH]", rc);
+    logmsg("WROTE %ld bytes [PUBLISH]", (long)rc);
     loghex(packet, rc);
     logprotocol(FROM_SERVER, "PUBLISH", remaininglength, dump, packet, rc);
   }
@@ -413,6 +413,25 @@ static int publish(FILE *dump,
 
 static char topic[MAX_TOPIC_LENGTH + 1];
 
+static bool readall(curl_socket_t fd, unsigned char *buffer, size_t len)
+{
+  size_t nread = 0;
+
+  while(nread < len) {
+    ssize_t rc = sread(fd, buffer + nread, len - nread);
+    if(rc <= 0) {
+      if(rc < 0 && SOCKERRNO == SOCKEINTR && !got_exit_signal)
+        continue;
+      logmsg("READ %ld bytes [SHORT!]", (long)rc);
+      return FALSE;
+    }
+    logmsg("READ %ld bytes", (long)rc);
+    loghex(buffer + nread, rc);
+    nread += (size_t)rc;
+  }
+  return TRUE;
+}
+
 static bool fixedheader(curl_socket_t fd,
                         unsigned char *bytep,
                         size_t *remaining_lengthp,
@@ -421,30 +440,26 @@ static bool fixedheader(curl_socket_t fd,
   /* get the fixed header */
   unsigned char buffer[10];
 
-  /* get the first two bytes */
-  ssize_t rc = sread(fd, buffer, 2);
   size_t i;
-  if(rc < 2) {
-    logmsg("READ %zd bytes [SHORT!]", rc);
+
+  /* get the first two bytes */
+  if(!readall(fd, buffer, 2))
     return FALSE; /* fail */
-  }
-  logmsg("READ %zd bytes", rc);
-  loghex(buffer, rc);
   *bytep = buffer[0];
 
   /* if the length byte has the top bit set, get the next one too */
   i = 1;
   while(buffer[i] & 0x80) {
     i++;
-    rc = sread(fd, &buffer[i], 1);
-    if(rc != 1) {
+    if(!readall(fd, &buffer[i], 1)) {
       logmsg("Remaining Length broken");
       return FALSE;
     }
   }
   *remaining_lengthp = decode_length(&buffer[1], i, remaining_length_bytesp);
-  logmsg("Remaining Length: %zu [%zu bytes]", *remaining_lengthp,
-         *remaining_length_bytesp);
+  logmsg("Remaining Length: %lu [%lu bytes]",
+         (unsigned long)*remaining_lengthp,
+         (unsigned long)*remaining_length_bytesp);
   return TRUE;
 }
 
@@ -507,20 +522,16 @@ static curl_socket_t mqttit(curl_socket_t fd)
       buff_size = remaining_length;
       newbuffer = realloc(buffer, buff_size);
       if(!newbuffer) {
-        logmsg("Failed realloc of size %zu", buff_size);
+        logmsg("Failed realloc of size %lu", (unsigned long)buff_size);
         goto end;
       }
       buffer = newbuffer;
     }
 
-    if(remaining_length) {
-      /* reading variable header and payload into buffer */
-      rc = sread(fd, buffer, remaining_length);
-      if(rc > 0) {
-        logmsg("READ %zd bytes", rc);
-        loghex(buffer, rc);
-      }
-    }
+    /* Read the complete variable header and payload. */
+    if(!readall(fd, buffer, remaining_length))
+      goto end;
+    rc = (ssize_t)remaining_length;
 
     if(byte == MQTT_MSG_CONNECT) {
       logprotocol(FROM_CLIENT, "CONNECT", remaining_length, dump, buffer, rc);
@@ -555,8 +566,8 @@ static curl_socket_t mqttit(curl_socket_t fd)
 
       /* check the length of the payload */
       if((ssize_t)payload_len != (rc - 12)) {
-        logmsg("Payload length mismatch, expected %zd got %zd",
-               rc - 12, (ssize_t)payload_len);
+        logmsg("Payload length mismatch, expected %ld got %ld",
+               (long)rc - 12, (long)payload_len);
         goto end;
       }
       /* check the length of the client ID */
@@ -596,8 +607,8 @@ static curl_socket_t mqttit(curl_socket_t fd)
       /* two bytes topic length */
       topic_len = (size_t)(buffer[2] << 8) | buffer[3];
       if(topic_len != (remaining_length - 5)) {
-        logmsg("Wrong topic length, got %zu expected %zu",
-               topic_len, remaining_length - 5);
+        logmsg("Wrong topic length, got %lu expected %lu",
+               (unsigned long)topic_len, (unsigned long)remaining_length - 5);
         goto end;
       }
       memcpy(topic, &buffer[4], topic_len);
@@ -650,7 +661,7 @@ static curl_socket_t mqttit(curl_socket_t fd)
       logprotocol(FROM_CLIENT, "PUBLISH", remaining_length, dump, buffer, rc);
 
       topiclen = (size_t)(buffer[1 + bytes] << 8) | buffer[2 + bytes];
-      logmsg("Got %zu bytes topic", topiclen);
+      logmsg("Got %lu bytes topic", (unsigned long)topiclen);
 
 #ifdef QOS
       /* Handle packetid if there is one. Send puback if QoS > 0 */
@@ -658,11 +669,9 @@ static curl_socket_t mqttit(curl_socket_t fd)
 #endif
       /* expect a disconnect here */
       /* get the request */
-      rc = sread(fd, &buffer[0], 2);
-
-      logmsg("READ %zd bytes [DISCONNECT]", rc);
-      loghex(buffer, rc);
-      logprotocol(FROM_CLIENT, "DISCONNECT", 0, dump, buffer, rc);
+      if(!readall(fd, buffer, 2))
+        goto end;
+      logprotocol(FROM_CLIENT, "DISCONNECT", 0, dump, buffer, 2);
       goto end;
     }
     else {

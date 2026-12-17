@@ -31,6 +31,11 @@ static CURLcode test_lib517(const char *URL)
   };
 
   static const struct dcheck dates[] = {
+    { "Sat May 5 GMT 11:56:27 2035", 2061978987 },
+    { "Sat, May 5 GMT 11:56:27 2035", 2061978987 },
+    { "Saturday, May 5 GMT 11:56:27 2035", 2061978987 },
+    { "Saturdax, May 5 GMT 11:56:27 2035", -1 },
+    { "Saturda, May 5 GMT 11:56:27 2035", -1 },
     { "Sun, 06 Nov 1994 08:49:37 GMT", 784111777 },
     { "Sunday, 06-Nov-94 08:49:37 GMT", 784111777 },
     { "Sun Nov  6 08:49:37 1994", 784111777 },
@@ -50,6 +55,12 @@ static CURLcode test_lib517(const char *URL)
     { "06-Nov-94", 784080000 },
     { "Sun Nov 6 94", 784080000 },
     { "1994.Nov.6", 784080000 },
+    { "01994.Nov.6", 784080000 },
+    { "001994.Nov.6", 784080000 },
+    { "0001994.Nov.6", 784080000 },
+    { "0000094.Nov.6", 784080000 },
+    { "00001994.Nov.6", -1 },
+    { "000001994.Nov.6", -1 },
     { "Sun/Nov/6/94/GMT", 784080000 },
     { "Sun, 06 Nov 1994 08:49:37 CET", 784108177 },
     { "Sun, 06 Nov 1994 08:49:37 cet", -1 }, /* lowercase time zone */
@@ -63,6 +74,7 @@ static CURLcode test_lib517(const char *URL)
     { "20040911 +0200", 1094853600 },
     { "Thu, 01-Jan-1970 00:59:59 GMT", 3599 },
     { "Thu, 01-Jan-1970 01:00:00 GMT", 3600 },
+    { "Thu, 01-Jan-70 00:00:01 GMT", 1 },
     { "Sat, 15-Apr-17 21:01:22 GMT", 1492290082 },
     { "Thu, 19-Apr-2007 16:00:00 GMT", 1176998400 },
     { "Wed, 25 Apr 2007 21:02:13 GMT", 1177534933 },
@@ -250,6 +262,11 @@ static CURLcode test_lib517(const char *URL)
                    (curl_off_t)out, (curl_off_t)dates[i].output);
       error++;
     }
+  }
+
+  if(curl_getdate(NULL, NULL) != (time_t)-1) {
+    curl_mprintf("WRONGLY parsed NULL string\n");
+    error++;
   }
 
   return error == 0 ? CURLE_OK : TEST_ERR_FAILURE;

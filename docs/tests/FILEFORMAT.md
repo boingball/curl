@@ -193,8 +193,6 @@ Available substitute variables include:
 - `%RESOLVE` - server/resolve command
 - `%RTSP6PORT` - IPv6 port number of the RTSP server
 - `%RTSPPORT` - Port number of the RTSP server
-- `%SMBPORT` - Port number of the SMB server
-- `%SMBSPORT` - Port number of the SMBS server
 - `%SMTP6PORT` - IPv6 port number of the SMTP server
 - `%SMTPPORT` - Port number of the SMTP server
 - `%SOCKSPORT` - Port number of the SOCKS4/5 server
@@ -246,8 +244,9 @@ for users to skip certain classes of tests, if desired, but a few are treated
 specially by the test harness or build system.
 
 When running a unit test and the keywords include `unittest`, the `<tool>`
-section can be left empty to use the standard unit test tool name `unitN` where
-`N` is the test number.
+section can be left empty to use the standard unit test tool name `unitN`
+where `N` is the test number. Unit tests means *libcurl* unit tests. The
+command line tool's unit tests are marked as `tunittest`.
 
 The `test-ci` make target automatically skips test with the `flaky` keyword.
 
@@ -280,7 +279,7 @@ number and instead returns `<data1>`. If `<data1>` contains keyword
 auth tests and similar.
 
 `sendzero=yes` means that the (FTP) server "sends" the data even if the size
-is zero bytes. Used to verify curl's behavior on zero bytes transfers.
+is zero bytes. Used to verify curl's behavior on zero-length transfers.
 
 `nonewline=yes` means that the last byte (the trailing newline character)
 should be cut off from the data before sending or comparing it.
@@ -304,8 +303,6 @@ Send back this contents instead of the `<data>` one. The `NUM` is set by:
 - The test number in the request line is >10000 and this is the remainder of
   [test case number]%10000.
 - The request was HTTP and included digest details, which adds 1000 to `NUM`
-- If an HTTP request is NTLM type-1, it adds 1001 to `NUM`
-- If an HTTP request is NTLM type-3, it adds 1002 to `NUM`
 - If an HTTP request is Basic and `NUM` is already >=1000, it adds 1 to `NUM`
 - If an HTTP request is Negotiate, `NUM` gets incremented by one for each
   request with Negotiate authorization header on the same test case.
@@ -417,6 +414,11 @@ issue.
 `writedelay: [secs]` delay this amount between reply packets (each packet
   being 512 bytes payload)
 
+`oacktsize: [num]` send an `OACK` with this `tsize` value before the data
+
+`repeatoack: [tsize]` negotiate 8-byte blocks for an upload and return the
+given transfer size. Repeat the `OACK` before sending ACK 1 and ACK 2.
+
 ### `<dns>`
 
 Commands for the test DNS server.
@@ -453,7 +455,6 @@ What server(s) this test case requires/uses. Available servers:
 - `rtsp-ipv6`
 - `scp`
 - `sftp`
-- `smb`
 - `smtp`
 - `socks4`
 - `socks5`
@@ -511,6 +512,7 @@ Features testable here are:
 - `large-size` - size_t is larger than 32-bit
 - `libssh2`
 - `libssh`
+- `libssh-aio` - a libssh version with asynch I/O support
 - `badlibssh` - libssh configuration incompatible with the test suite
 - `libz`
 - `local-http` - the HTTP server runs on 127.0.0.1
@@ -520,8 +522,6 @@ Features testable here are:
 - `netrc`
 - `nghttpx`
 - `nghttpx-h3`
-- `NTLM`
-- `NTLM_WB`
 - `OpenSSL`
 - `override-dns` - this build can use a "fake" DNS server
 - `parsedate`
@@ -543,7 +543,7 @@ Features testable here are:
 - `typecheck`
 - `threadsafe`
 - `Unicode`
-- `unittest`
+- `unittest` - that feature needs to be enabled also for the tool unit tests marked as `tunittest`
 - `UnixSockets`
 - `verbose-strings`
 - `wakeup`
@@ -570,9 +570,19 @@ is skipped and the (single-line) output is displayed as reason for not running
 the test.
 
 ### `<tool>`
+
 Name of tool to invoke instead of "curl". This tool must be built and exist
 either in the `libtest/` directory (if the tool name starts with `lib`) or in
 the `unit/` directory (if the tool name starts with `unit`).
+
+If the keyword `unittest` is set in the test case, the default name for the
+tool is `unit%TESTNUMBER`.
+
+If the keyword `tunittest` is set in the test case, the default name for the
+tool is `tool%TESTNUMBER`.
+
+If the keyword `libtest` is set in the test case, the default name for the
+tool is `lib%TESTNUMBER`.
 
 ### `<name>`
 Brief test case description, shown when the test runs.

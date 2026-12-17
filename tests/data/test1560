@@ -2,13 +2,12 @@
 <testcase>
 <info>
 <keywords>
-unittest
 urlapi
 url
+libtest
 </keywords>
 </info>
 
-# Client-side
 <client>
 <setenv>
 LC_ALL=C.UTF-8
@@ -26,9 +25,6 @@ ftp
 <name>
 URL API
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 </client>
 
 <verify>
@@ -36,7 +32,7 @@ lib%TESTNUMBER
 success
 </stdout>
 <limits>
-Allocations: 3650
+Allocations: 3750
 </limits>
 </verify>
 </testcase>

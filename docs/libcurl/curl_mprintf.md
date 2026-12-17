@@ -141,7 +141,7 @@ overrides a space if both are used.
 
 # Field width
 
-An optional decimal digit string (with nonzero first digit) specifying a
+An optional decimal digit string (with non-zero first digit) specifying a
 minimum field width. If the converted value has fewer characters than the
 field width, it gets padded with spaces on the left (or right, if the
 left-adjustment flag has been given). Instead of a decimal digit string one
@@ -288,3 +288,6 @@ a newly allocated string, or NULL if it failed.
 All other functions return the number of characters actually printed
 (excluding the null byte used to end output to strings). Note that this
 sometimes differ from how the POSIX versions of these functions work.
+
+Since libcurl 8.23.0 curl_mfprintf, curl_mprintf, curl_mvfprintf and
+curl_mvprintf return -1 when the output fails.

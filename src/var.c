@@ -113,18 +113,22 @@ static ParameterError varfunc(char *c, /* content */
     else if(FUNCMATCH(f, FUNC_JSON, FUNC_JSON_LEN)) {
       f += FUNC_JSON_LEN;
       curlx_dyn_reset(out);
-      if(clen) {
-        if(jsonquoted(c, clen, out, FALSE)) {
-          err = PARAM_NO_MEM;
-          break;
-        }
+      if(clen && jsonquoted(c, clen, out, FALSE)) {
+        err = PARAM_NO_MEM;
+        break;
       }
     }
     else if(FUNCMATCH(f, FUNC_URL, FUNC_URL_LEN)) {
       f += FUNC_URL_LEN;
       curlx_dyn_reset(out);
       if(clen) {
-        char *enc = curl_easy_escape(NULL, c, (int)clen);
+        char *enc;
+        if(clen > INT_MAX) { /* curl_easy_escape() takes an int length */
+          errorf("too much data to URL encode");
+          err = PARAM_EXPAND_ERROR;
+          break;
+        }
+        enc = curl_easy_escape(NULL, c, (int)clen);
         if(!enc) {
           err = PARAM_NO_MEM;
           break;
@@ -226,6 +230,7 @@ ParameterError varexpand(const char *line, struct dynbuf *out, bool *replaced)
       result = curlx_dyn_addn(out, "{{", 2);
       if(result)
         return PARAM_NO_MEM;
+      added = TRUE;
       line = &envp[2];
     }
     else {
@@ -302,11 +307,12 @@ ParameterError varexpand(const char *line, struct dynbuf *out, bool *replaced)
           }
 
           if(value && vlen > 0) {
-            /* A variable might contain null bytes. Such bytes cannot be shown
+            /* A variable might contain NUL bytes. Such bytes cannot be shown
                using normal means, this is an error. */
             const char *nb = memchr(value, '\0', vlen);
             if(nb) {
-              errorf("variable contains null byte");
+              errorf("variable contains NUL byte");
+              curlx_dyn_free(&buf);
               return PARAM_EXPAND_ERROR;
             }
           }
@@ -354,7 +360,7 @@ static ParameterError addvariable(const char *name,
   p = curlx_calloc(1, sizeof(struct tool_var) + nlen);
   if(p) {
     memcpy(p->name, name, nlen);
-    /* the null-termination byte is already present from above */
+    /* the null-terminator is already present from above */
 
     p->content = contalloc ? content : curlx_memdup0(content, clen);
     if(p->content) {
@@ -400,22 +406,12 @@ ParameterError setvariable(const char *input)
     /* this does not use curl_getenv() because we want "" support for blank
        content */
     if(*line) {
-      /* if there is a default action, we need to copy the name */
+      /* A range or default value follows the name. */
       memcpy(buf, name, nlen);
       buf[nlen] = 0;
       name = buf;
     }
     ge = getenv(name);
-    if(!*line && !ge) {
-      /* no assign, no variable, fail */
-      errorf("Variable '%s' import fail, not set", name);
-      return PARAM_EXPAND_ERROR;
-    }
-    else if(ge) {
-      /* there is a value to use */
-      content = ge;
-      clen = strlen(ge);
-    }
   }
   if(*line == '[' && ISDIGIT(line[1])) {
     /* is there a byte range specified? [num-num] */
@@ -423,17 +419,18 @@ ParameterError setvariable(const char *input)
     if(curlx_str_number(&line, &startoffset, CURL_OFF_T_MAX) ||
        curlx_str_single(&line, '-'))
       return PARAM_VAR_SYNTAX;
-    if(curlx_str_single(&line, ']')) {
-      if(curlx_str_number(&line, &endoffset, CURL_OFF_T_MAX) ||
-         curlx_str_single(&line, ']'))
-        return PARAM_VAR_SYNTAX;
-    }
+    if(curlx_str_single(&line, ']') &&
+       (curlx_str_number(&line, &endoffset, CURL_OFF_T_MAX) ||
+        curlx_str_single(&line, ']')))
+      return PARAM_VAR_SYNTAX;
     if(startoffset > endoffset)
       return PARAM_VAR_SYNTAX;
   }
-  if(content)
-    ;
-  else if(*line == '@') {
+  if(import && !ge && !*line) {
+    errorf("Variable '%s' import fail, not set", name);
+    return PARAM_EXPAND_ERROR;
+  }
+  if(!ge && (*line == '@')) {
     /* read from file or stdin */
     FILE *file;
     bool use_stdin;
@@ -462,11 +459,9 @@ ParameterError setvariable(const char *input)
     if(err)
       return err;
   }
-  else if(*line == '=') {
-    line++;
-    clen = strlen(line);
-    /* this is the exact content */
-    content = (char *)CURL_UNCONST(line);
+  else if(ge || (*line == '=')) {
+    content = ge ? ge : (char *)CURL_UNCONST(line + 1);
+    clen = strlen(content);
     if(startoffset || (endoffset != CURL_OFF_T_MAX)) {
       if(startoffset >= (curl_off_t)clen)
         clen = 0;

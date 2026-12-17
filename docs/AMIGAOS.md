@@ -6,17 +6,17 @@ SPDX-License-Identifier: curl
 
 # curl for AmigaOS
 
-This document describes the AmigaOS 3.x binary archive for curl 8.22.0-DEV
-and libcurl 8.22.0-DEV.
+This document describes the AmigaOS 3.x binary archive for curl 8.24.0
+and libcurl 8.24.0.
 
 ```text
-curl 8.22.0-DEV
+curl 8.24.0
 -------------------------------------
-libcurl/8.22.0-DEV AmiSSL/5.x OpenSSL/3.x zlib/1.3.1
+libcurl/8.24.0 AmiSSL/5.x OpenSSL/3.x zlib/1.3.1
 Protocols: dict file ftp ftps gopher gophers http https imap imaps
-           ipfs ipns mqtt pop3 pop3s rtsp smb smbs smtp smtps telnet
+           ipfs ipns mqtt mqtts pop3 pop3s rtsp smtp smtps telnet
            tftp ws wss
-Features:  alt-svc HSTS HTTPS-proxy libz NTLM SSL TLS-SRP threadsafe
+Features:  alt-svc HSTS HTTPS-proxy libz SSL threadsafe
 ```
 
 curl is a command line tool for transferring data specified with URL syntax.
@@ -37,7 +37,14 @@ The AmigaOS archive is tested on multiple CPU targets and SSL workloads.
 - WinUAE TCP tested
 - Real hardware and emulation tested
 
-## What's new in 8.22.0-DEV
+## What's new in 8.24.0
+
+- Updated to curl 8.24.0.
+- curl no longer supports SMB (removed in 8.23.0) or NTLM (removed in 8.24.0).
+- Socket errors are read from bsdsocket.library itself, an upstream fix for
+  classic AmigaOS.
+
+## What's new in 8.22.0
 
 - Updated to the current upstream curl development snapshot.
 - Retested all supported CPU targets: 68000, 68020, 68030, 68040, and 68060.
@@ -181,6 +188,15 @@ Source code for this AmigaOS port is available at:
 <https://github.com/boingball/curl>
 
 ## Release notes
+
+### curl 8.24.0
+
+- Updated to the curl 8.24.0 release
+- SMB and NTLM are gone: curl itself removed them
+
+### curl 8.22.0 - 2026-10-01
+
+- Updated to the curl 8.22.0 release
 
 ### curl 8.22.0-DEV - 2026-07-21
 

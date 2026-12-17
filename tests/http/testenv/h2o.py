@@ -1,4 +1,4 @@
-# ***************************************************************************
+#***************************************************************************
 #                                  _   _ ____  _
 #  Project                     ___| | | |  _ \| |
 #                             / __| | | | |_) | |
@@ -86,8 +86,8 @@ class H2o:
                       "-------------------------------------------"])
         self._dump_file(self._stderr, lines)
         lines.extend(["",
-                     f"errorlog of {self._name}",
-                     "-------------------------------------------"])
+                      f"errorlog of {self._name}",
+                      "-------------------------------------------"])
         self._dump_file(self._error_log, lines)
         lines.append("")
         return lines
@@ -115,11 +115,12 @@ class H2o:
             return self._process.returncode is None
         return False
 
-    def initial_start(self):
+    def initial_start(self) -> bool:
         self._rmf(self._pid_file)
         self._rmf(self._error_log)
         self._mkpath(self._run_dir)
         self.write_config()
+        return False
 
     def start(self, wait_live=True):
         self._mkpath(self._tmp_dir)
@@ -128,6 +129,7 @@ class H2o:
             self.stop()
         self._loaded_cred_name = self._cred_name
         self.write_config()
+        assert self._cmd
         args = [self._cmd, "-c", self._conf_file]
         self._error_fd = open(self._stderr, "a")  # noqa: SIM115
         self._process = subprocess.Popen(args=args, stderr=self._error_fd)
@@ -220,13 +222,13 @@ class H2o:
             url = f"https://{self._domain}:{self._port}/"
         while datetime.now(timezone.utc) < try_until:
             if live:
-                r = curl.http_get(
-                    url=url, extra_args=["--trace", "curl.trace", "--trace-time"]
-                )
+                r = curl.http_get(url=url, extra_args=[
+                    '--trace', 'curl.trace', '--trace-time', '--insecure'
+                ])
                 if r.exit_code == 0:
                     return True
             else:
-                r = curl.http_get(url=url)
+                r = curl.http_get(url=url, extra_args=['--insecure'])
                 if r.exit_code != 0:
                     return True
             time.sleep(0.1)

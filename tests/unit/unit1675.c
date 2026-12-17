@@ -206,35 +206,45 @@ static CURLcode test_unit1675(const char *arg)
     };
     static const struct ipv6_test tests[] = {
       { "[::1]", "[::1]", NULL },
+      { "[::ffff:7f00:1]", "[::ffff:127.0.0.1]", NULL },
+      { "[0:0:0:0:0:ffff:7f00:1]", "[::ffff:127.0.0.1]", NULL },
+      { "[1::2:3:4:5:6:7]", "[1:0:2:3:4:5:6:7]", NULL },
+      { "[::a:b]", "[::0.10.0.11]", NULL },
       { "[fe80::1%eth0]", "[fe80::1]", "eth0" },
-      { "[fe80::1%25eth0]", "[fe80::1]", "eth0" },
+      { "[fe80:0:0::1%eth0]", "[fe80::1]", "eth0" },
+      { "[ac1d:ba17:cafe:deb7:ea57:face:f157:51de%ethethethethet0]",
+        "[ac1d:ba17:cafe:deb7:ea57:face:f157:51de]", "ethethethethet0" },
+      { "[fe80::1%25eth0]", "[fe80::1]", "25eth0" },
       { "[::1", NULL, NULL }, /* missing bracket */
+      { "[::1@", NULL, NULL }, /* wrong closing character */
+      { "[fe80::1%eth0]@example.com]", NULL, NULL }, /* trailing data */
       { "[]", NULL, NULL }, /* empty */
     };
 
     for(i = 0; i < CURL_ARRAYSIZE(tests); i++) {
       CURLUcode uc;
       char hostname[256];
+      struct dynbuf host;
       memset(&u, 0, sizeof(u));
+      curlx_dyn_init(&host, MAX_IPADR_LEN + 2);
       curlx_strcopy(hostname, sizeof(hostname),
                     tests[i].in, strlen(tests[i].in));
-      uc = ipv6_parse(&u, hostname, strlen(hostname));
+      uc = ipv6_parse(&u, hostname, strlen(hostname), &host);
       if(tests[i].out_host) {
-        if(uc || strcmp(hostname, tests[i].out_host)) {
+        if(uc || strcmp(curlx_dyn_ptr(&host), tests[i].out_host)) {
           curl_mfprintf(stderr, "ipv6_parse('%s') host failed:"
                         " expected '%s', got '%s'\n",
                         tests[i].in, tests[i].out_host,
-                        uc ? "error" : hostname);
+                        uc ? "error" : curlx_dyn_ptr(&host));
           fails++;
         }
-        if(!uc && tests[i].out_zone) {
-          if(!u.zoneid || strcmp(u.zoneid, tests[i].out_zone)) {
-            curl_mfprintf(stderr, "ipv6_parse('%s') zone failed:"
-                          " expected '%s', got '%s'\n",
-                          tests[i].in, tests[i].out_zone,
-                          u.zoneid ? u.zoneid : "(null)");
-            fails++;
-          }
+        if(!uc && tests[i].out_zone &&
+           (!u.zoneid || strcmp(u.zoneid, tests[i].out_zone))) {
+          curl_mfprintf(stderr, "ipv6_parse('%s') zone failed:"
+                        " expected '%s', got '%s'\n",
+                        tests[i].in, tests[i].out_zone,
+                        u.zoneid ? u.zoneid : "(null)");
+          fails++;
         }
       }
       else if(!uc) {
@@ -242,7 +252,7 @@ static CURLcode test_unit1675(const char *arg)
                       tests[i].in);
         fails++;
       }
-      curlx_free(u.host);
+      curlx_dyn_free(&host);
       curlx_free(u.zoneid);
     }
     abort_if(fails, "ipv6_parse tests failed");
@@ -437,6 +447,74 @@ loop_end:
       curlx_safefree(u.options);
     }
     abort_if(fails, "parse_hostname_login tests failed");
+  }
+
+  /* Test that CURLUPART_HOST normalizes legacy numeric IPv4 forms the
+     same way the full URL parser does */
+  {
+    int fails = 0;
+    unsigned int i;
+    struct host_test {
+      const char *host;
+      const char *out;
+    };
+    static const struct host_test tests[] = {
+      { "2130706433", "127.0.0.1" },
+      { "0177.1", "127.0.0.1" },
+      { "0x7f.1", "127.0.0.1" },
+      { "0xc0a80001", "192.168.0.1" },
+      { "127.0.0.1", "127.0.0.1" },
+      { "example.com", "example.com" },
+      { "0", "0.0.0.0" },
+      { "1", "0.0.0.1" },
+      { "7", "0.0.0.7" },
+      { "9", "0.0.0.9" },
+      { "00", "0.0.0.0" },
+    };
+
+    for(i = 0; i < CURL_ARRAYSIZE(tests); i++) {
+      CURLU *viaurl = curl_url();
+      CURLU *viahost = curl_url();
+      CURLUcode uc1, uc2;
+      char *urlbuf = curl_maprintf("http://%s/", tests[i].host);
+      char *gothost1 = NULL;
+      char *gothost2 = NULL;
+
+      if(!viaurl || !viahost || !urlbuf) {
+        curl_mfprintf(stderr, "%u: failed to allocate memory\n", i);
+        fails++;
+        goto host_loop_end;
+      }
+
+      uc1 = curl_url_set(viaurl, CURLUPART_URL, urlbuf, 0);
+      if(!uc1)
+        uc1 = curl_url_get(viaurl, CURLUPART_HOST, &gothost1, 0);
+
+      curl_url_set(viahost, CURLUPART_SCHEME, "http", 0);
+      uc2 = curl_url_set(viahost, CURLUPART_HOST, tests[i].host, 0);
+      if(!uc2)
+        uc2 = curl_url_get(viahost, CURLUPART_HOST, &gothost2, 0);
+
+      if(uc1 || uc2 ||
+         strcmp(gothost1, tests[i].out) ||
+         strcmp(gothost2, tests[i].out)) {
+        curl_mfprintf(stderr, "host '%s' mismatch: full-URL -> '%s' (%d), "
+                      "CURLUPART_HOST -> '%s' (%d), expected '%s'\n",
+                      tests[i].host,
+                      uc1 ? "error" : gothost1, (int)uc1,
+                      uc2 ? "error" : gothost2, (int)uc2,
+                      tests[i].out);
+        fails++;
+      }
+
+host_loop_end:
+      curl_free(gothost1);
+      curl_free(gothost2);
+      curl_free(urlbuf);
+      curl_url_cleanup(viaurl);
+      curl_url_cleanup(viahost);
+    }
+    abort_if(fails, "CURLUPART_HOST ipv4 normalization parity tests failed");
   }
 
   UNITTEST_END_SIMPLE

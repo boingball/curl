@@ -19,7 +19,7 @@ Example:
 
 # `--httpsig-key`
 
-The key to use for RFC 9421 HTTP Message Signatures. Provide it as-is, or as
+The key to use for HTTP Message Signatures. Provide it as-is, or as
 `@filename`. If the argument starts with an `@`, the rest is treated as a file
 name for the key.
 
@@ -32,7 +32,8 @@ The key is formatted as a series of hexadecimal digits in a single line. For
 With OpenSSL 3:
 
     openssl genpkey -algorithm ED25519 -out k.pem
-    openssl pkey -in k.pem -outform RAW -out k.raw
-    xxd -p -c 64 k.raw | tr -d '\n' > k.hex
+    openssl pkey -in k.pem -text -noout | \
+      grep -A3 ^priv: | \
+      tr -cd '[:xdigit:]' > k.hex
 
 Use `@k.hex` with `--httpsig-key`.

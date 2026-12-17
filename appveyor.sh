@@ -26,12 +26,22 @@
 # shellcheck disable=SC3040,SC2039
 set -eux; [ -n "${BASH:-}${ZSH_NAME:-}" ] && set -o pipefail
 
+# check for bad certs in certain known locations (slow)
+if [ -n "${CHKCERTS:-}" ]; then
+  .github/scripts/chkcerts.sh
+  exit 0
+fi
+
+export CURL_CI=appveyor
+verbose=''
+
 # build
 
 if [ -n "${CMAKE_GENERATOR:-}" ]; then
 
   PRJ_CFG='Debug'
   [[ "${APPVEYOR_JOB_NAME}" = *'Release'* ]] && PRJ_CFG='Release'
+  [[ "${APPVEYOR_JOB_NAME}" = *'RelWithDebInfo'* ]] && PRJ_CFG='RelWithDebInfo'
 
   # Configure OpenSSL
   case "${CMAKE_GENERATE:-}" in
@@ -40,11 +50,11 @@ if [ -n "${CMAKE_GENERATOR:-}" ]; then
   esac
 
   if [ "${APPVEYOR_BUILD_WORKER_IMAGE}" = 'Visual Studio 2026' ]; then
-    openssl_root_win="C:/OpenSSL-v36${openssl_suffix}"
+    openssl_root_win="C:/OpenSSL-v36${openssl_suffix}"  # manually bumped
   elif [ "${APPVEYOR_BUILD_WORKER_IMAGE}" = 'Visual Studio 2022' ]; then
-    openssl_root_win="C:/OpenSSL-v35${openssl_suffix}"
+    openssl_root_win="C:/OpenSSL-v35${openssl_suffix}"  # manually bumped
   elif [ "${APPVEYOR_BUILD_WORKER_IMAGE}" = 'Visual Studio 2019' ]; then
-    openssl_root_win="C:/OpenSSL-v30${openssl_suffix}"
+    openssl_root_win="C:/OpenSSL-v30${openssl_suffix}"  # manually bumped
   fi
   [ -n "${openssl_root_win:-}" ] && openssl_root="$(cygpath "${openssl_root_win}")"
 
@@ -60,7 +70,7 @@ if [ -n "${CMAKE_GENERATOR:-}" ]; then
     fi
     curl --disable --fail --silent --show-error --connect-timeout 15 --max-time 60 --retry 3 --retry-connrefused \
       --location --proto-redir =https "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${fn}.zip" --output pkg.bin
-    sha256sum pkg.bin && sha256sum pkg.bin | grep -qwF -- "${CMAKE_SHA256}" && 7z x -y pkg.bin >/dev/null && rm -f pkg.bin
+    sha256sum pkg.bin && sha256sum pkg.bin | grep -wF -- "${CMAKE_SHA256}" >/dev/null && 7z x -y pkg.bin >/dev/null && rm -f pkg.bin
     PATH="$(pwd)/${fn}/bin:$PATH"
   fi
 
@@ -73,7 +83,6 @@ if [ -n "${CMAKE_GENERATOR:-}" ]; then
     [[ "${CMAKE_GENERATE:-}" = *'-DCURL_USE_OPENSSL=ON'* ]] && options+=" -DOPENSSL_ROOT_DIR=${openssl_root_win}"
     # shellcheck disable=SC2086
     time cmake -B "_bld${_chkprefill}" \
-      -DENABLE_DEBUG=ON \
       -DCMAKE_UNITY_BUILD=ON -DCURL_WERROR=ON \
       -DCMAKE_VS_GLOBALS=TrackFileAccess=false \
       -DCURL_STATIC_CRT=ON \
@@ -90,9 +99,10 @@ if [ -n "${CMAKE_GENERATOR:-}" ]; then
   fi
   echo 'curl_config.h'; grep -F '#define' _bld/lib/curl_config.h | sort || true
   echo 'libcurl.pc'; grep -v '^#' '_bld/libcurl.pc' || true
+  [ -n "${verbose}" ] && { echo 'configurehelp.pm'; cat _bld/tests/configurehelp.pm || true; }
   time cmake --build _bld --config "${PRJ_CFG}" --parallel 2
   [[ "${CMAKE_GENERATE:-}" != *'-DBUILD_SHARED_LIBS=OFF'* ]] && PATH="$(pwd)/_bld/lib/${PRJ_CFG}:$PATH"
-  [[ "${CMAKE_GENERATE:-}" = *'-DCURL_USE_OPENSSL=ON'* ]] && { PATH="${openssl_root}:$PATH"; cp "${openssl_root}"/*.dll "_bld/src/${PRJ_CFG}"; }
+  [[ "${CMAKE_GENERATE:-}" = *'-DCURL_USE_OPENSSL=ON'* ]] && { PATH="${openssl_root}:$PATH"; cp -p "${openssl_root}"/*.dll "_bld/src/${PRJ_CFG}"; }
   curl="_bld/src/${PRJ_CFG}/curl.exe"
 else
   (
@@ -105,19 +115,78 @@ else
   curl="build/${platdir}/${VC_VERSION}/${PRJ_CFG}/curl${binsuffix}.exe"
 fi
 
-find . \( -name '*.exe' -o -name '*.dll' -o -name '*.lib' -o -name '*.pdb' \) -print0 | grep -z curl | xargs -0 file --
-find . \( -name '*.exe' -o -name '*.dll' -o -name '*.lib' -o -name '*.pdb' \) -print0 | grep -z curl | xargs -0 stat -c '%10s bytes: %n' --
+find . \( -name '*.exe' -o -name '*.dll' -o -name '*.lib' -o -name '*.pdb' \) -print0 | grep -z curl | sort -z | xargs -0 file --
+find . \( -name '*.exe' -o -name '*.dll' -o -name '*.lib' -o -name '*.pdb' \) -print0 | grep -z curl | sort -z | xargs -0 stat -c '%10s bytes: %n' --
 
 if [ -z "${SKIP_RUN:-}" ]; then
   "${curl}" --disable --version
+  [ -n "${verbose}" ] && "${curl}" --dump-module-paths | sort -f
 else
   echo "Skip running curl.exe. Reason: ${SKIP_RUN}"
+fi
+
+# create artifact
+
+if [ -n "${CREATE_ARTIFACT:-}" ]; then
+  cp -p /usr/ssl/certs/ca-bundle.crt curl-ca-bundle.crt
+  echo 'Checking that https works'
+  "${curl}" --disable --verbose --fail --silent --show-error --retry 6 --retry-all-errors --cacert curl-ca-bundle.crt --out-null https://curl.se/
+  if [ -n "${APPVEYOR_PULL_REQUEST_NUMBER:-}" ]; then
+    archive="curl_pr${APPVEYOR_PULL_REQUEST_NUMBER}_${APPVEYOR_PULL_REQUEST_HEAD_COMMIT}.zip"
+  else
+    archive="curl_${APPVEYOR_REPO_COMMIT}.zip"
+  fi
+  {
+    echo 'WARNING: Do not run this build unless the download link was provided by staff.'
+    echo 'Anyone can submit a PR with possibly malicious code to generate a build.'
+    echo "${archive}"
+  } > WARNING.txt
+  echo 'Finding curl module dependencies'
+  "${curl}" --dump-module-paths | sort -f | grep -Fv 'C:\Windows' | tee > files.tmp
+  echo 'Creating artifact'
+  time 7z a "${archive}" -y -bb1 -bsp0 -tzip -i@files.tmp curl-ca-bundle.crt WARNING.txt
+  rm files.tmp
+  appveyor PushArtifact "${archive}" &
 fi
 
 # build tests
 
 if [ -n "${CMAKE_GENERATOR:-}" ] && [[ "${APPVEYOR_JOB_NAME}" = *'Build-tests'* ]]; then
   time cmake --build _bld --config "${PRJ_CFG}" --parallel 2 --target testdeps
+
+  if [ -z "${SKIP_RUN:-}" ]; then
+    if [[ "${CMAKE_GENERATE:-}" = *'-DCURL_USE_OPENSSL=ON'* ]]; then
+      cp -p "${openssl_root}"/*.dll "_bld/tests/libtest/${PRJ_CFG}"
+      cp -p "${openssl_root}"/*.dll "_bld/tests/tunit/${PRJ_CFG}"
+      cp -p "${openssl_root}"/*.dll "_bld/tests/unit/${PRJ_CFG}"
+    fi
+
+    if [ -n "${verbose}" ]; then
+      "_bld/tests/libtest/${PRJ_CFG}/libtests.exe" --dump-module-paths | sort -f
+      "_bld/tests/server/${PRJ_CFG}/servers.exe" --dump-module-paths | sort -f
+      "_bld/tests/tunit/${PRJ_CFG}/tunits.exe" --dump-module-paths | sort -f
+      "_bld/tests/unit/${PRJ_CFG}/units.exe" --dump-module-paths | sort -f
+    fi
+
+    # run unit tests
+
+    unset APPVEYOR_API_URL  # disable updating the 'Tests' counter via the API to save CI time
+    if [ -n "${RUN_TESTS_VIA_CMAKE:-}" ]; then  # just to document the differences
+      export TFLAGS="-j10 ${TFLAGS:-}"
+      time cmake --build _bld --config "${PRJ_CFG}" --target test-ci
+    else
+      export CURL_DIRSUFFIX="${PRJ_CFG}"
+      TFLAGS="!1119 !1167 ${TFLAGS:-}"  # skip tests that need a configured cl.exe
+      (
+        cd _bld/tests
+        # This command must use the same Perl as detected in the CMake configuration step.
+        # shellcheck disable=SC2086
+        time ../../tests/runtests.pl -a -p ~flaky ~timing-dependent -r --retry=5 -j10 --buildinfo ${TFLAGS}
+      )
+    fi
+  else
+    echo "Skip running tests. Reason: ${SKIP_RUN}"
+  fi
 fi
 
 # build examples
