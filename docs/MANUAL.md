@@ -63,10 +63,6 @@ Get the main page from an IPv6 web server:
 
     curl "http://[2001:1890:1112:1::20]/"
 
-Get a file from an SMB server:
-
-    curl -u "domain\username:passwd" smb://server.example.com/share/file.txt
-
 ## Download to a File
 
 Get a webpage and store in a local file with a specific name:
@@ -125,10 +121,10 @@ or specify user and password separately like in
     curl -u name:passwd https://http.server.example/full/path/to/file
 
 HTTP offers many different methods of authentication and curl supports
-several: Basic, Digest, NTLM and Negotiate (SPNEGO). Without telling which
-method to use, curl defaults to Basic. You can also ask curl to pick the most
-secure ones out of the ones that the server accepts for the given URL, by
-using `--anyauth`.
+several: Basic, Digest and Negotiate (SPNEGO). Without telling which method to
+use, curl defaults to Basic. You can also ask curl to pick the most secure
+ones out of the ones that the server accepts for the given URL, by using
+`--anyauth`.
 
 **Note**! According to the URL specification, HTTP URLs can not contain a user
 and password, so that style does not work when using curl via a proxy, even
@@ -244,11 +240,6 @@ fashion similar to:
 
     curl --proxytunnel -x proxy:port -T localfile ftp.example.com
 
-### SMB / SMBS
-
-    curl -T file.txt -u "domain\username:passwd"
-      smb://server.example.com/share/
-
 ### HTTP
 
 Upload all data on stdin to a specified HTTPS site:
@@ -306,7 +297,7 @@ Post a simple `name` and `phone` guestbook.
 
     curl -d "name=Rafael%20Sagula&phone=3320780" https://www.example.com/guest.cgi
 
-Or automatically [URL encode the data](https://everything.curl.dev/http/post/url-encode).
+Or automatically [URL encode the data](https://everything.curl.dev/http/post/url-encode.html).
 
     curl --data-urlencode "name=Rafael Sagula&phone=3320780"
       https://www.example.com/guest.cgi

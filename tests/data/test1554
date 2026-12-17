@@ -5,10 +5,10 @@
 HTTP
 HTTP GET
 shared connections
+libtest
 </keywords>
 </info>
 
-# Server-side
 <reply>
 <data>
 HTTP/1.1 200 OK
@@ -28,6 +28,15 @@ run 1: foobar and so on fun!
 [- Mutex unlock CONNECT
 -] Mutex lock CONNECT
 [- Mutex unlock CONNECT
+run 1: foobar and so on fun!
+-] Mutex lock CONNECT
+[- Mutex unlock CONNECT
+-] Mutex lock SHARE
+[- Mutex unlock SHARE
+-] Mutex lock SHARE
+[- Mutex unlock SHARE
+-] Mutex lock CONNECT
+[- Mutex unlock CONNECT
 -] Mutex lock CONNECT
 [- Mutex unlock CONNECT
 run 1: foobar and so on fun!
@@ -41,34 +50,14 @@ run 1: foobar and so on fun!
 [- Mutex unlock CONNECT
 -] Mutex lock CONNECT
 [- Mutex unlock CONNECT
--] Mutex lock CONNECT
-[- Mutex unlock CONNECT
 run 1: foobar and so on fun!
 -] Mutex lock CONNECT
 [- Mutex unlock CONNECT
 -] Mutex lock SHARE
 [- Mutex unlock SHARE
--] Mutex lock SHARE
-[- Mutex unlock SHARE
--] Mutex lock CONNECT
-[- Mutex unlock CONNECT
--] Mutex lock CONNECT
-[- Mutex unlock CONNECT
--] Mutex lock CONNECT
-[- Mutex unlock CONNECT
-run 1: foobar and so on fun!
--] Mutex lock CONNECT
-[- Mutex unlock CONNECT
--] Mutex lock SHARE
-[- Mutex unlock SHARE
--] Mutex lock SHARE
-[- Mutex unlock SHARE
--] Mutex lock CONNECT
-[- Mutex unlock CONNECT
 </datacheck>
 </reply>
 
-# Client-side
 <client>
 <server>
 http
@@ -76,15 +65,11 @@ http
 <name>
 HTTP with shared connection cache
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 <command>
 http://%HOSTIP:%HTTPPORT/%TESTNUMBER
 </command>
 </client>
 
-# Verify data after the test has been "shot"
 <verify>
 </verify>
 </testcase>

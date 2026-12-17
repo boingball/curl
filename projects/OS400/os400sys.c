@@ -38,7 +38,7 @@
 #include <qadrt.h>
 #include <errno.h>
 
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
 #include <zlib.h>
 #endif
 
@@ -74,8 +74,8 @@ static char *buffer_undef(localkey_t key, long size);
 static char *buffer_threaded(localkey_t key, long size);
 static char *buffer_unthreaded(localkey_t key, long size);
 
-static pthread_mutex_t  mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_key_t    thdkey;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_key_t thdkey;
 static struct buffer_t *locbufs;
 
 char *(*Curl_thread_buffer)(localkey_t key, long size) = buffer_undef;
@@ -973,7 +973,7 @@ int Curl_os400_getsockname(int sd, struct sockaddr *addr, int *addrlen)
   return retcode;
 }
 
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
 const char *Curl_os400_zlibVersion(void)
 {
   return set_thread_string(LK_ZLIB_VERSION, zlibVersion());
@@ -1033,4 +1033,4 @@ int Curl_os400_inflateEnd(z_streamp strm)
   return ret;
 }
 
-#endif /* HAVE_LIBZ */
+#endif /* CURL_HAVE_ZLIB */

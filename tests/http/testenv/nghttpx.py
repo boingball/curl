@@ -59,6 +59,7 @@ class Nghttpx:
         self._cred_name = self._def_cred_name = cred_name
         self._loaded_cred_name = ''
         self._version = NghttpxUtil.version(self._cmd)
+        self._uses_ech = False
 
     def supports_h3(self):
         return NghttpxUtil.version_with_h3(self._version)
@@ -83,6 +84,10 @@ class Nghttpx:
     def port_is_quic(self):
         return self._port_is_quic
 
+    @property
+    def uses_ech(self):
+        return self._uses_ech
+
     def exists(self):
         return self._cmd and os.path.exists(self._cmd)
 
@@ -106,14 +111,15 @@ class Nghttpx:
             return self.start()
         return True
 
-    def initial_start(self):
+    def initial_start(self) -> bool:
         self._rmf(self._pid_file)
         self._rmf(self._error_log)
         self._mkpath(self._run_dir)
         self._write_config()
+        return False
 
-    def start(self, wait_live=True):
-        pass
+    def start(self, wait_live=True) -> bool:
+        return False
 
     def stop(self, wait_dead=True):
         self._mkpath(self._tmp_dir)
@@ -182,7 +188,7 @@ class Nghttpx:
         while datetime.now(timezone.utc) < try_until:
             xargs = [
                 '--trace', 'curl.trace', '--trace-time',
-                '--connect-timeout', '1'
+                '--connect-timeout', '1', '--insecure'
             ]
             if self.port_is_quic:
                 xargs.extend(['--http3-only'])
@@ -221,12 +227,16 @@ class NghttpxQuic(Nghttpx):
                          domain=env.domain1, cred_name=env.domain1)
         self._https_port = 0
 
+    @property
+    def https_port(self):
+        return self._https_port
+
     def initial_start(self):
         super().initial_start()
 
         def startup(ports: Dict[str, int]) -> bool:
             self._https_port = ports['nghttpx_https']
-            if self.supports_h3():
+            if self.supports_h3() and self.env.have_h3_curl():
                 self._port = self.env.h3_port
                 self._port_is_quic = True
             else:
@@ -246,7 +256,7 @@ class NghttpxQuic(Nghttpx):
         if self._process:
             self.stop()
         creds = self.env.get_credentials(self._cred_name)
-        assert creds  # convince pytype this is not None
+        assert creds and self._cmd  # convince pytype these are not None
         self._loaded_cred_name = self._cred_name
         args = [self._cmd, f'--frontend=*,{self._https_port};tls']
         if self.supports_h3():
@@ -269,6 +279,74 @@ class NghttpxQuic(Nghttpx):
             '--frontend-http3-max-connection-window-size=100M',
             # f'--frontend-quic-debug-log',
         ])
+        if self.env.have_nghttpx_ech():
+            ech_conf = self.env.get_echconfig_file(self._cred_name)
+            if ech_conf:
+                args.extend([
+                    '--ech-config-file', ech_conf
+                ])
+                self._uses_ech = True
+        self._error_fd = open(self._stderr, 'a')  # noqa: SIM115
+        self._process = subprocess.Popen(args=args, stderr=self._error_fd)
+        if self._process.returncode is not None:
+            return False
+        return not wait_live or self.wait_live(timeout=timedelta(seconds=Env.SERVER_TIMEOUT))
+
+
+class NghttpxTcp(Nghttpx):
+
+    PORT_SPECS: ClassVar[Dict[str, int]] = {
+        'nghttpx_tcp': socket.SOCK_STREAM,
+    }
+
+    def __init__(self, env: Env):
+        super().__init__(env=env, name='nghttpx-tcp',
+                         domain=env.domain1, cred_name=env.domain1)
+
+    def initial_start(self):
+        super().initial_start()
+
+        def startup(ports: Dict[str, int]) -> bool:
+            self._port = ports['nghttpx_tcp']
+            if self.start():
+                self.env.update_ports(ports)
+                return True
+            self.stop()
+            self._port = 0
+            return False
+
+        return alloc_ports_and_do(NghttpxTcp.PORT_SPECS, startup,
+                                  self.env.gen_root, max_tries=3)
+
+    def start(self, wait_live=True):
+        self._mkpath(self._tmp_dir)
+        if self._process:
+            self.stop()
+        creds = self.env.get_credentials(self._cred_name)
+        assert creds and self._cmd  # convince pytype these are not None
+        self._loaded_cred_name = self._cred_name
+        args = [self._cmd, f'--frontend=*,{self._port};tls']
+        args.extend([
+            f'--backend=127.0.0.1,{self.env.http_port}',
+            '--log-level=ERROR',
+            f'--pid-file={self._pid_file}',
+            f'--errorlog-file={self._error_log}',
+            f'--conf={self._conf_file}',
+            f'--cacert={self.env.ca.cert_file}',
+            creds.pkey_file,
+            creds.cert_file,
+            '--frontend-http3-window-size=1M',
+            '--frontend-http3-max-window-size=10M',
+            '--frontend-http3-connection-window-size=10M',
+            '--frontend-http3-max-connection-window-size=100M',
+        ])
+        if self.env.have_nghttpx_ech():
+            ech_conf = self.env.get_echconfig_file(self._cred_name)
+            if ech_conf:
+                args.extend([
+                    '--ech-config-file', ech_conf
+                ])
+                self._uses_ech = True
         self._error_fd = open(self._stderr, 'a')  # noqa: SIM115
         self._process = subprocess.Popen(args=args, stderr=self._error_fd)
         if self._process.returncode is not None:
@@ -304,7 +382,7 @@ class NghttpxFwd(Nghttpx):
         if self._process:
             self.stop()
         creds = self.env.get_credentials(self._cred_name)
-        assert creds  # convince pytype this is not None
+        assert creds and creds.pkey_file and creds.cert_file and self._cmd  # convince pytype
         self._loaded_cred_name = self._cred_name
         args = [
             self._cmd,
@@ -330,7 +408,7 @@ class NghttpxFwd(Nghttpx):
         try_until = datetime.now(timezone.utc) + timeout
         while datetime.now(timezone.utc) < try_until:
             check_url = f'https://{self.env.proxy_domain}:{self._port}/'
-            r = curl.http_get(url=check_url)
+            r = curl.http_get(url=check_url, extra_args=['--insecure'])
             if r.exit_code != 0:
                 return True
             log.debug(f'waiting for nghttpx-fwd to stop responding: {r}')

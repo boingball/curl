@@ -4,6 +4,7 @@
 <keywords>
 HTTP
 Digest
+libtest
 </keywords>
 </info>
 
@@ -35,6 +36,7 @@ This IS the real page!
 !SSPI
 crypto
 digest
+md5
 </features>
 <server>
 http
@@ -42,9 +44,6 @@ http
 <name>
 HTTP Digest to different origins and switching credentials
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 <command>
 %HOSTIP %HTTPPORT
 </command>

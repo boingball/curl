@@ -153,6 +153,12 @@ struct clearurlcase {
 };
 
 static const struct testcase get_parts_list[] = {
+  { "https://@example.com",
+    "https |  | [12] | [13] | example.com | [15] | / | [16] | [17]",
+    0, CURLU_URLENCODE, CURLUE_OK },
+  { "https://@example.com",
+    "https |  | [12] | [13] | example.com | [15] | / | [16] | [17]",
+    0, 0, CURLUE_OK },
   /* backslash mistakes */
   {"http:\\\\hostname", "",
    CURLU_GUESS_SCHEME, 0, CURLUE_BACKSLASH },
@@ -187,30 +193,40 @@ static const struct testcase get_parts_list[] = {
   {"https://[::FFFF:7f00:0001]:1234",
    "https | [11] | [12] | [13] | [::ffff:127.0.0.1] | 1234 "
    "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
+  {"https://[::ffff:7f00:1]:1234",
+   "https | [11] | [12] | [13] | [::ffff:127.0.0.1] | 1234 "
+   "| / | [16] | [17]", 0, 0, CURLUE_OK},
   {"https://[%3A%3A13%2e1%2e68%2e3%25eth0]:1234",
    "https | [11] | [12] | [13] | [::13.1.68.3] eth0 | 1234 "
+   "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
+  {"https://[%3A%3A13%2e1%2e68%2e3%2525eth0]:1234",
+   "https | [11] | [12] | [13] | [::13.1.68.3] 25eth0 | 1234 "
    "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
   {"https://[0:0:0:0:0:0:0d01:4403]:1234",
    "https | [11] | [12] | [13] | [::13.1.68.3] | 1234 "
    "| / | [16] | [17]", CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
   { /* query and fragments with control characters */
-    "http://host/path/?\001#\002",
-    "", CURLU_URLENCODE, 0, CURLUE_MALFORMED_INPUT },
+    "http://host/path/?a\001#b\002",
+    "http | [11] | [12] | [13] | host | [15] | /path/ | a%01 | b%02",
+    CURLU_URLENCODE, 0, CURLUE_OK },
   { /* Control code in port number is never okay, even when URL encoding */
     "http://host:\x1f""80/path/",
-    "", CURLU_URLENCODE, 0, CURLUE_MALFORMED_INPUT },
+    "", CURLU_URLENCODE, 0, CURLUE_BAD_PORT_NUMBER },
   { /* Control code in scheme never okay, even when URL encoding */
     "http\x1f://host/path/",
-    "", CURLU_URLENCODE, 0, CURLUE_MALFORMED_INPUT },
+    "", CURLU_URLENCODE, 0, CURLUE_BAD_SCHEME },
   { /* Control code in separator never okay, even when URL encoding */
     "http:/%1f/host/path/",
     "", CURLU_URLENCODE, 0, CURLUE_BAD_HOSTNAME },
   { /* Path with control characters */
     "http://host/path\001with\002ctrl/",
-    "", CURLU_URLENCODE, 0, CURLUE_MALFORMED_INPUT },
+    "http | [11] | [12] | [13] | host | [15] | /path%01with%02ctrl/ | [16] |"
+    " [17]",
+    CURLU_URLENCODE, 0, CURLUE_OK },
   { /* Path with control characters and space! */
     "http://host/path\x7fwith space/",
-    "", CURLU_URLENCODE, 0, CURLUE_MALFORMED_INPUT },
+    "http | [11] | [12] | [13] | host | [15] | /path%7Fwith%20space/ | [16] "
+    "| [17]", CURLU_URLENCODE, 0, CURLUE_OK },
   { /* Ensure %2f is NOT normalized to / even if path-as-is is NOT set */
     "http://host/path%2f..%2f/",
     "http | [11] | [12] | [13] | host | [15] | /path%2f..%2f/ | [16] | [17]",
@@ -281,7 +297,7 @@ static const struct testcase get_parts_list[] = {
     "https | [11] | [12] | [13] | curl.se | [15] | / | [16] | %20%20",
     CURLU_URLENCODE | CURLU_ALLOW_SPACE, 0, CURLUE_OK },
   { "", "", 0, 0, CURLUE_MALFORMED_INPUT },
-  { " ", "", 0, 0, CURLUE_MALFORMED_INPUT },
+  { " ", "", 0, 0, CURLUE_BAD_SCHEME },
   { "1h://example.net", "", 0, 0, CURLUE_BAD_SCHEME },
   { "..://example.net", "", 0, 0, CURLUE_BAD_SCHEME },
   { "-ht://example.net", "", 0, 0, CURLUE_BAD_SCHEME },
@@ -309,9 +325,9 @@ static const struct testcase get_parts_list[] = {
     0, CURLU_URLDECODE, CURLUE_OK },
 #ifdef USE_IDN
   /* https://sv.wikipedia.org/wiki/R%c3%a4ksm%c3%b6rg%c3%a5s
-     https://codepoints.net/U+00E4 Latin Small Letter A with Diaeresis
-     https://codepoints.net/U+00F6 Latin Small Letter O with Diaeresis
-     https://codepoints.net/U+00E5 Latin Small Letter A with Ring Above
+     U+00E4 Latin Small Letter A with Diaeresis
+     U+00F6 Latin Small Letter O with Diaeresis
+     U+00E5 Latin Small Letter A with Ring Above
    */
   { "https://r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se",
     "https | [11] | [12] | [13] | xn--rksmrgs-5wao1o.se | "
@@ -325,18 +341,23 @@ static const struct testcase get_parts_list[] = {
   { "https://www.r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se",
     "https | [11] | [12] | [13] | www.r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se | "
     "[15] | / | [16] | [17]", 0, CURLU_PUNY2IDN, CURLUE_OK },
+  /* U+FF20 FULLWIDTH COMMERCIAL AT, decodes to '@' */
+  { "https://trusted.example\xef\xbc\xa0"
+    "evil.example/x",
+    "https | [11] | [12] | [13] | [21] | "
+    "[15] | /x | [16] | [17]", 0, CURLU_PUNYCODE, CURLUE_OK },
 #else
   { "https://r\xc3\xa4ksm\xc3\xb6rg\xc3\xa5s.se",
     "https | [11] | [12] | [13] | [30] | [15] | / | [16] | [17]",
     0, CURLU_PUNYCODE, CURLUE_OK },
 #endif
-  /* https://codepoints.net/U+2102  Double-Struck Capital C
-     https://codepoints.net/U+1d64  Latin Subscript Small Letter U
-     https://codepoints.net/U+24c7  Circled Latin Capital Letter R
-     https://codepoints.net/U+2112  Script Capital L
-     https://codepoints.net/U+3002  Ideographic Full Stop
-     https://codepoints.net/U+1d412 Mathematical Bold Capital S
-     https://codepoints.net/U+1f134 Squared Latin Capital Letter E
+  /* U+2102  Double-Struck Capital C
+     U+1D64  Latin Subscript Small Letter U
+     U+24C7  Circled Latin Capital Letter R
+     U+2112  Script Capital L
+     U+3002  Ideographic Full Stop
+     U+1D412 Mathematical Bold Capital S
+     U+1F134 Squared Latin Capital Letter E
    */
   {"https://"
    "%e2%84%82%e1%b5%a4%e2%93%87%e2%84%92%e3%80%82%f0%9d%90%92%f0%9f%84%b4",
@@ -413,15 +434,15 @@ static const struct testcase get_parts_list[] = {
 #endif
 
   {"https://user:password@example.net/get?this=and#but frag then", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_FRAGMENT},
   {"https://user:password@example.net/get?this=and what", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_QUERY},
   {"https://user:password@example.net/ge t?this=and-what", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_PATH},
   {"https://user:pass word@example.net/get?this=and-what", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_PASSWORD},
   {"https://u ser:password@example.net/get?this=and-what", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_USER},
   {"imap://user:pass;opt ion@server/path", "",
    CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
   /* no space allowed in scheme */
@@ -549,6 +570,14 @@ static const struct testcase get_parts_list[] = {
   {"imap://user:pass;option@server/path",
    "imap | user | pass | option | server | [15] | /path | [16] | [17]",
    0, 0, CURLUE_OK},
+  /* with the options first, the password can have a semicolon */
+  {"imap://user;option:pa;ss@server/path",
+   "imap | user | pa;ss | option | server | [15] | /path | [16] | [17]",
+   0, 0, CURLUE_OK},
+  /* the URL that curl_url_get() returns for that has the same parts */
+  {"imap://user:pa%3Bss;option@server/path",
+   "imap | user | pa;ss | option | server | [15] | /path | [16] | [17]",
+   0, CURLU_URLDECODE, CURLUE_OK},
   {"http://user:pass;option@server/path",
    "http | user | pass;option | [13] | server | [15] | /path | [16] | [17]",
    0, 0, CURLUE_OK},
@@ -644,9 +673,9 @@ static const struct testcase get_parts_list[] = {
    "https | [11] | [12] | [13] | 127abc.com | [15] | / | [16] | [17]",
    CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
   {"https:// example.com?check", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_HOSTNAME},
   {"https://e x a m p l e.com?check", "",
-   CURLU_DEFAULT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_DEFAULT_SCHEME, 0, CURLUE_BAD_HOSTNAME},
   {"https://example.com?check",
    "https | [11] | [12] | [13] | example.com | [15] | / | check | [17]",
    CURLU_DEFAULT_SCHEME, 0, CURLUE_OK},
@@ -731,6 +760,10 @@ static const struct urltestcase get_url_list[] = {
   {"https://%30%31%37%37%2e%31", "https://127.0.0.1/", 0, 0, CURLUE_OK},
   {"https://[fe80%3A%3A20c%3A29ff%3Afe9c%3A409b]/",
    "https://[fe80::20c:29ff:fe9c:409b]/", 0, 0, CURLUE_OK },
+
+  /* URL encoded [brackets] */
+  {"https://%5bfe80%3A%3A20c%3A29ff%3Afe9c%3A409b%5c/",
+   "", 0, 0, CURLUE_BAD_HOSTNAME },
 
   /* IPvFuture format */
   {"http://[v1.fe80::abcd]/", "", 0, 0, CURLUE_BAD_IPV6},
@@ -882,6 +915,18 @@ static const struct urltestcase get_url_list[] = {
   {"https://[::%25fakeit];80/moo",
    "",
    0, 0, CURLUE_BAD_PORT_NUMBER},
+  {"https://[::%25fa keit]:80/moo",
+   "",
+   0, 0, CURLUE_BAD_IPV6},
+  {"https://[::%25fa%\x7fkeit]:80/moo",
+   "",
+   0, 0, CURLUE_BAD_IPV6},
+  {"https://[::%25fa keit]:80/moo",
+   "",
+   CURLU_ALLOW_SPACE, 0, CURLUE_BAD_IPV6},
+  {"https://[::%25fake\tit]:80/moo",
+   "",
+   0, 0, CURLUE_BAD_HOSTNAME},
   {"https://[fe80::20c:29ff:fe9c:409b]-80/moo",
    "",
    0, 0, CURLUE_BAD_PORT_NUMBER},
@@ -929,7 +974,7 @@ static const struct urltestcase get_url_list[] = {
   {"https://\xff.127.0.0.1", "https://%FF.127.0.0.1/", 0, CURLU_URLENCODE,
    CURLUE_OK},
   {"https://127.-0.0.1", "https://127.-0.0.1/", 0, 0, CURLUE_OK},
-  {"https://127.0. 1", "https://127.0.0.1/", 0, 0, CURLUE_MALFORMED_INPUT},
+  {"https://127.0. 1", "https://127.0.0.1/", 0, 0, CURLUE_BAD_HOSTNAME},
   {"https://1.2.3.256", "https://1.2.3.256/", 0, 0, CURLUE_OK},
   {"https://1.2.3.256.", "https://1.2.3.256./", 0, 0, CURLUE_OK},
   {"https://1.2.3.4.5", "https://1.2.3.4.5/", 0, 0, CURLUE_OK},
@@ -951,6 +996,9 @@ static const struct urltestcase get_url_list[] = {
    "",
    0, 0, CURLUE_BAD_IPV6},
   {"https://[fe80::20c:29ff:fe9c:409b%eth0]:1234",
+   "https://[fe80::20c:29ff:fe9c:409b%25eth0]:1234/",
+   0, 0, CURLUE_OK},
+  {"https://[FE80::20C:29FF:FE9C:409B%eth0]:1234",
    "https://[fe80::20c:29ff:fe9c:409b%25eth0]:1234/",
    0, 0, CURLUE_OK},
   {"https://[::%25fakeit]/moo",
@@ -1024,14 +1072,18 @@ static const struct urltestcase get_url_list[] = {
    CURLU_GUESS_SCHEME, 0, CURLUE_OK},
   {"HTTP://test/", "http://test/", 0, 0, CURLUE_OK},
   {"http://HO0_-st..~./", "http://HO0_-st..~./", 0, 0, CURLUE_OK},
-  {"http:/@example.com: 123/", "", 0, 0, CURLUE_MALFORMED_INPUT},
-  {"http:/@example.com:123 /", "", 0, 0, CURLUE_MALFORMED_INPUT},
+  {"http:/@example.com: 123/", "", 0, 0, CURLUE_BAD_PORT_NUMBER},
+  {"http:/@example.com:123 /", "", 0, 0, CURLUE_BAD_PORT_NUMBER},
   {"http:/@example.com:123a/", "", 0, 0, CURLUE_BAD_PORT_NUMBER},
-  {"http://host/file\r", "", 0, 0, CURLUE_MALFORMED_INPUT},
-  {"http://host/file\n\x03", "", 0, 0, CURLUE_MALFORMED_INPUT},
+  {"http://host/file\r", "", 0, 0, CURLUE_BAD_PATH},
+  {"http://host/file?\r", "", 0, 0, CURLUE_BAD_QUERY},
+  {"http://host/file?hello#\r", "", 0, 0, CURLUE_BAD_FRAGMENT},
+  {"http://\r:hej@host/file", "", 0, 0, CURLUE_BAD_USER},
+  {"http://hej:\r@host/file", "", 0, 0, CURLUE_BAD_PASSWORD},
+  {"http://host/file\n\x03", "", 0, 0, CURLUE_BAD_PATH},
   {"htt\x02://host/file", "",
-   CURLU_NON_SUPPORT_SCHEME, 0, CURLUE_MALFORMED_INPUT},
-  {" http://host/file", "", 0, 0, CURLUE_MALFORMED_INPUT},
+   CURLU_NON_SUPPORT_SCHEME, 0, CURLUE_BAD_SCHEME},
+  {" http://host/file", "", 0, 0, CURLUE_BAD_SCHEME},
   /* here the password ends at the semicolon and options is 'word' */
   {"imap://user:pass;word@host/file",
    "imap://user:pass;word@host/file",
@@ -1039,6 +1091,16 @@ static const struct urltestcase get_url_list[] = {
   /* here the password has the semicolon */
   {"http://user:pass;word@host/file",
    "http://user:pass;word@host/file", 0, 0, CURLUE_OK},
+  /* options first: the password has the semicolon, encoded so that it does
+     not start the options */
+  {"imap://user;opt:pass;word@host/file",
+   "imap://user:pass%3Bword;opt@host/file", 0, 0, CURLUE_OK},
+  /* the scheme is guessed after the login is parsed without options */
+  {"user:pass;word@imap.example.com/",
+   "imap://user:pass%3Bword@imap.example.com/",
+   CURLU_GUESS_SCHEME, 0, CURLUE_OK},
+  /* after a password, a colon in the options needs no encoding */
+  {"pop3://:;:x@host/", "pop3://:;:x@host/", 0, 0, CURLUE_OK},
   {"file:///file.txt#moo", "file:///file.txt#moo", 0, 0, CURLUE_OK},
   {"file:////file.txt", "file:////file.txt", 0, 0, CURLUE_OK},
   {"file:///file.txt", "file:///file.txt", 0, 0, CURLUE_OK},
@@ -1182,6 +1244,10 @@ static const struct setcase set_parts_list[] = {
    "scheme=https,host=example.com,path=/,url=\"\",", /* redirect to "" */
    "https://example.com/",
    0, 0, CURLUE_OK, CURLUE_OK},
+  {NULL, /* start fresh! */
+   "scheme=file,", /* no path set */
+   "file:///",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"https://example.com/",
    "path=one\ntwo,",
    "https://example.com/one\ntwo",
@@ -1198,6 +1264,10 @@ static const struct setcase set_parts_list[] = {
    "path=one\rtwo,",
    "https://example.com/one%0Dtwo",
    0, CURLU_URLENCODE, CURLUE_OK, CURLUE_OK},
+  {"https://example.com/",
+   "host=[%3A%3Aa:b%25eth0],",
+   "https://[::0.10.0.11%25eth0]/",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"https://example.com/",
    "host=%43url.se,",
    "https://%43url.se/",
@@ -1273,7 +1343,7 @@ static const struct setcase set_parts_list[] = {
   {"https://example.com/",
    "host=0xff,", /* '++' there is no automatic URL decode when setting this
                   part */
-   "https://0xff/",
+   "https://0.0.0.255/",
    0, /* get */
    0, /* set */
    CURLUE_OK, CURLUE_OK},
@@ -1303,6 +1373,14 @@ static const struct setcase set_parts_list[] = {
   {"https://[::1%25fake]:1234/",
    "zoneid=NULL,",
    "https://[::1]:1234/",
+   0, 0, CURLUE_OK, CURLUE_OK},
+  {"https://example.com/",
+   "host=[fe80::1%25eth0],",
+   "https://[fe80::1%25eth0]/",
+   0, 0, CURLUE_OK, CURLUE_OK},
+  {"https://example.com/",
+   "host=[fe80::1%25eth0],zoneid=NULL,",
+   "https://[fe80::1]/",
    0, 0, CURLUE_OK, CURLUE_OK},
   {"https://host:1234/",
    "port=NULL,",
@@ -1365,6 +1443,18 @@ static const struct setcase set_parts_list[] = {
    "scheme=https,",
    "https://user:secret@host/",
    0, 0, CURLUE_NO_HOST, CURLUE_OK},
+  /* without a password, as in CURLINFO_EFFECTIVE_URL, a colon in the options
+     is encoded so that it does not start one */
+  {"pop3://:;:x@host/",
+   "user=NULL,password=NULL,",
+   "pop3://;%3Ax@host/",
+   0, 0, CURLUE_OK, CURLUE_OK},
+  /* semicolons in the user and password are encoded for imap, where they
+     would start the options */
+  {"http://us;er:pa;ss@host/",
+   "scheme=imap,",
+   "imap://us%3Ber:pa%3Bss@host/",
+   0, 0, CURLUE_OK, CURLUE_OK},
   {"file:///file#anchor",
    "scheme=https,host=example,",
    "https://example/file#anchor",
@@ -1704,6 +1794,85 @@ static const struct redircase set_url_list[] = {
   {NULL, NULL, NULL, 0, 0, CURLUE_OK}
 };
 
+#ifdef USE_IDN
+
+struct idncase {
+  const char *in;
+  const char *out;
+  CURLUcode ucode;
+};
+
+/* set the URL, extract it punycoded, check the return code */
+static const struct idncase set_idn_url[] = {
+  /* Fullwidth commercial at */
+  { "https://trusted.example\xef\xbc\xa0" "evil.example/",
+    NULL, CURLUE_BAD_HOSTNAME },
+  /* Black question mark ornament (looks like a question mark)*/
+  { "https://bad\xE2\x9D\x93" "host.example/",
+    "https://xn--badhost-458d.example/", CURLUE_OK },
+  /* Division Slash (looks like a slash) */
+  { "https://bad\xE2\x88\x95" "host.example/",
+    "https://xn--badhost-ef0d.example/", CURLUE_OK },
+  /* Fullwidth Solidus (looks like a slash) */
+  { "https://bad\xef\xbc\x8f" "host.example/",
+    NULL, CURLUE_BAD_HOSTNAME},
+  /* Fullwidth Stop (looks like a period) */
+  { "https://bad\xef\xbc\x8e" "host.example/",
+    "https://bad.host.example/", CURLUE_OK},
+};
+
+static int set_idn(void)
+{
+  unsigned int i;
+  int error = 0;
+
+  for(i = 0; i < CURL_ARRAYSIZE(set_idn_url) && !error; i++) {
+    CURLUcode rc;
+    char *url;
+    CURLU *urlp = curl_url();
+    if(!urlp) {
+      error++;
+      break;
+    }
+    rc = curl_url_set(urlp, CURLUPART_URL, set_idn_url[i].in, 0);
+    if(rc) {
+      curl_mfprintf(stderr, "%s:%d Set URL returned %d (%s)\n",
+                    __FILE__, __LINE__, (int)rc, curl_url_strerror(rc));
+      error++;
+    }
+
+    rc = curl_url_get(urlp, CURLUPART_URL, &url, CURLU_PUNYCODE);
+    if(rc != set_idn_url[i].ucode) {
+      curl_mfprintf(stderr, "Get IDN URL\nin: %s\nreturned %d (expected %d)\n",
+                    set_idn_url[i].in, (int)rc, (int)set_idn_url[i].ucode);
+      error++;
+    }
+    else if(!url || !set_idn_url[i].out) {
+      if(url) {
+        curl_mfprintf(stderr, "Got IDN URL (%s) when expected none\n",
+                      url);
+        error++;
+      }
+      else if(set_idn_url[i].out) {
+        curl_mfprintf(stderr, "Got no IDN URL when expected %s\n",
+                      set_idn_url[i].out);
+        error++;
+      }
+    }
+    else if(strcmp(url, set_idn_url[i].out)) {
+      curl_mfprintf(stderr, "Got IDN URL: %s\nexpected %s\n",
+                    url, set_idn_url[i].out);
+      error++;
+    }
+    curl_free(url);
+    curl_url_cleanup(urlp);
+  }
+  return error;
+}
+#else
+#define set_idn() 0
+#endif
+
 static int set_url(void)
 {
   int i;
@@ -1785,13 +1954,11 @@ static int setget_parts(bool has_utf8)
                         (int)uc, (int)setget_parts_list[i].pcode);
           error++;
         }
-        if(!uc) {
-          if(checkparts(urlp,
-                        setget_parts_list[i].set,
-                        setget_parts_list[i].out,
-                        setget_parts_list[i].getflags))
-            error++;        /* add */
-        }
+        if(!uc && checkparts(urlp,
+                             setget_parts_list[i].set,
+                             setget_parts_list[i].out,
+                             setget_parts_list[i].getflags))
+          error++; /* add */
       }
       else if(rc != CURLUE_OK) {
         curl_mfprintf(stderr, "Set parts\nin: %s\nreturned %d (expected %d)\n",
@@ -2401,6 +2568,9 @@ static int test_api_errors(void)
   if(rc != CURLUE_BAD_HANDLE)
     return 1;
 
+  if(curl_url_dup(NULL))
+    return 4;
+
   /* NULL part pointer */
   rc = curl_url_get(u, CURLUPART_URL, NULL, 0);
   if(rc != CURLUE_BAD_PARTPOINTER)
@@ -2504,6 +2674,8 @@ static CURLcode test_lib1560(const char *URL)
   bool has_utf8 = !!getenv("CURL_TEST_HAVE_CODESET_UTF8");
 
   (void)URL;
+  if(has_utf8 && set_idn())
+    return (CURLcode)14;
 
   if(test_scheme_guess())
     return (CURLcode)13;

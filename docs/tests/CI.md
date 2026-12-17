@@ -29,7 +29,6 @@ Consider the following table while looking at pull request failures:
 | CI platform as shown in PR          | State  | What to look at next       |
 | ----------------------------------- | ------ | -------------------------- |
 | Linux / macOS / Windows / ...       | stable | all errors and failures    |
-| Fuzzer                              | stable | fuzzing results            |
 | Code analyzers                      | stable | new findings               |
 | checkdocs / checksrc / dist / ...   | stable | all errors and failures    |
 | AppVeyor                            | stable | all errors and failures    |
@@ -62,12 +61,12 @@ are configured:
 GitHub Actions runs the following tests:
 
 - Tests with a variety of different compilation options, OSes, CPUs.
-- Fuzz tests ([see the curl-fuzzer repo for more
-  info](https://github.com/curl/curl-fuzzer)).
 - Static analysis and sanitizers: clang-tidy, address sanitizer,
   memory sanitizer, thread sanitizer, CodeQL, valgrind, torture tests.
 
 These are each configured in different files in `.github/workflows`.
+
+Fuzz tests run in the [curl-fuzzer repo](https://github.com/curl/curl-fuzzer).
 
 ### AppVeyor CI
 
@@ -76,17 +75,6 @@ options.
 
 As of October 2025 `@bagder`, `@mback2k`, `@jay`, `@vszakats`, `@dfandrich`
 and `@danielgustafsson` have administrator access to the AppVeyor CI
-environment.  Additional admins/group members can be added on request.
+environment. Additional admins/group members can be added on request.
 
 The tests are configured in `appveyor.yml`.
-
-### Circle CI
-
-Circle CI runs a basic Linux test suite on Ubuntu for both x86 and ARM
-processors. This is configured in `.circleci/config.yml`.
-
-You can [view the full list of CI jobs on Circle CI's
-website](https://app.circleci.com/pipelines/github/curl/curl).
-
-`@bagder` has access to edit the "Project Settings" on that page. Additional
-admins/group members can be added on request.

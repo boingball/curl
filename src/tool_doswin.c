@@ -31,7 +31,6 @@
 #ifdef _WIN32
 #  include "curlx/winapi.h" /* for curlx_win32_random() */
 #  include "curlx/nonblock.h" /* for curlx_nonblock() */
-#  include <tlhelp32.h>
 #elif !defined(__DJGPP__) || (__DJGPP__ < 2)  /* DJGPP 2.0 has _use_lfn() */
 #  define CURL_USE_LFN(f) 0  /* long filenames never available */
 #elif defined(__DJGPP__)
@@ -272,6 +271,40 @@ static SANITIZEcode msdosify(char ** const sanitized, const char *file_name,
 }
 #endif /* MSDOS */
 
+/* return the number of bytes of the reserved prefix, zero if none exists */
+static int prefix_reserved(const char *p)
+{
+  if(curl_strnequal(p, "COM", 3) || curl_strnequal(p, "LPT", 3)) {
+    const uint8_t *up = (const uint8_t *)p;
+    uint8_t super;
+    int len;
+    if(('1' <= p[3]) && (p[3] <= '9'))
+      return 4;
+
+    /* to complicate things, Windows considers superscript 1, 2, 3 to be valid
+       numbers and they can be provided in ISO8859-1 or UTF-8. Avoid either
+       version. */
+    len = (up[3] == 0xc2) ? /* UTF-8 */ 4 : 3;
+    super = up[len];
+
+    switch(super) {
+    case 0xb9: /* superscript '1' */
+    case 0xb2: /* superscript '2' */
+    case 0xb3: /* superscript '3' */
+      return len + 1;
+    }
+    return 0;
+  }
+  else if(curl_strnequal(p, "CON", 3) ||
+          curl_strnequal(p, "PRN", 3) ||
+          curl_strnequal(p, "AUX", 3) ||
+          curl_strnequal(p, "NUL", 3))
+    return 3;
+  else if(curl_strnequal(p, "CLOCK$", 6))
+    return 6;
+  return 0;
+}
+
 /*
  * Rename file_name if it is a reserved dos device name.
  *
@@ -334,13 +367,7 @@ static SANITIZEcode rename_if_reserved_dos(char ** const sanitized,
    */
   for(p = buffer; p; p = (p == buffer && buffer != base ? base : NULL)) {
     size_t p_len;
-    int x = (curl_strnequal(p, "CON", 3) ||
-             curl_strnequal(p, "PRN", 3) ||
-             curl_strnequal(p, "AUX", 3) ||
-             curl_strnequal(p, "NUL", 3)) ? 3 :
-             curl_strnequal(p, "CLOCK$", 6) ? 6 :
-            (curl_strnequal(p, "COM", 3) || curl_strnequal(p, "LPT", 3)) ?
-              (('1' <= p[3] && p[3] <= '9') ? 4 : 3) : 0;
+    int x = prefix_reserved(p);
 
     if(!x)
       continue;
@@ -576,61 +603,6 @@ CURLcode FindWin32CACert(struct OperationConfig *config,
 }
 #endif
 
-/* Get a list of all loaded modules with full paths.
- * Returns slist on success or NULL on error.
- */
-struct curl_slist *GetLoadedModulePaths(void)
-{
-  struct curl_slist *slist = NULL;
-#ifndef CURL_WINDOWS_UWP
-  HANDLE hnd = INVALID_HANDLE_VALUE;
-  MODULEENTRY32 mod = { 0 };
-
-  mod.dwSize = sizeof(MODULEENTRY32);
-
-  do {
-    hnd = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);
-  } while(hnd == INVALID_HANDLE_VALUE && GetLastError() == ERROR_BAD_LENGTH);
-
-  if(hnd == INVALID_HANDLE_VALUE)
-    goto error;
-
-  if(!Module32First(hnd, &mod))
-    goto error;
-
-  do {
-    char *path; /* points to stack allocated buffer */
-    struct curl_slist *temp;
-
-#ifdef UNICODE
-    /* sizeof(mod.szExePath) is the max total bytes of wchars. the max total
-       bytes of multibyte chars is not more than twice that. */
-    char buffer[sizeof(mod.szExePath) * 2];
-    if(!WideCharToMultiByte(CP_ACP, 0, mod.szExePath, -1,
-                            buffer, sizeof(buffer), NULL, NULL))
-      goto error;
-    path = buffer;
-#else
-    path = mod.szExePath;
-#endif
-    temp = curl_slist_append(slist, path);
-    if(!temp)
-      goto error;
-    slist = temp;
-  } while(Module32Next(hnd, &mod));
-
-  goto cleanup;
-
-error:
-  curl_slist_free_all(slist);
-  slist = NULL;
-cleanup:
-  if(hnd != INVALID_HANDLE_VALUE)
-    CloseHandle(hnd);
-#endif
-  return slist;
-}
-
 bool tool_term_has_bold;
 
 #ifndef CURL_WINDOWS_UWP
@@ -641,7 +613,7 @@ static struct TerminalSettings {
   LONG valid;
 } TerminalSettings;
 
-/* Offered by mingw-w64 v7+, MS SDK 10.0.10586.0/VS2015 Update 1+ */
+/* Offered by mingw-w64 7+, MS SDK 10.0.10586.0/VS2015 Update 1+ */
 #ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
@@ -738,7 +710,8 @@ static DWORD WINAPI win_stdin_thread_func(void *thread_data)
   for(;;) {
     DWORD n;
     ssize_t nwritten;
-    char buffer[BUFSIZ];
+    /* read/write in 64k chunks for improved performance */
+    char buffer[64 * 1024];
 
     /* If stdin is a pipe then end-of-data signaling may differ depending on
        how curl was built, the shell and the input. Two ways have been
@@ -923,12 +896,12 @@ curl_socket_t win32_stdin_read_thread(void)
       break;
     }
 
-    /* We don't need the listening socket anymore */
+    /* We do not need the listening socket anymore */
     sclose(socket_l);
     socket_l = CURL_SOCKET_BAD;
 
     /* Authenticate the reading socket to the writing socket to make sure
-     * we don't leak information.*/
+     * we do not leak information.*/
     if(curlx_win32_random((unsigned char *)&auth_rnd, sizeof(auth_rnd))) {
       errorf("curlx_win32_random() error");
       break;
@@ -972,7 +945,7 @@ curl_socket_t win32_stdin_read_thread(void)
     }
     CloseHandle(stdin_thread);
 
-    /* Starting the thread is the last thing we do, since there aren't any
+    /* Starting the thread is the last thing we do, since there are no
      * reliable ways to close it in case of subsequent errors. */
 
     rc = 1;
@@ -1002,8 +975,7 @@ curl_socket_t win32_stdin_read_thread(void)
     return CURL_SOCKET_BAD;
   }
 
-  /* prevent mem leak warnings */
-  atexit(&cleanup_tdata_sync);
+  atexit(&cleanup_tdata_sync);  /* prevent mem leak warnings */
 
   DEBUGASSERT(socket_r != CURL_SOCKET_BAD);
   return socket_r;

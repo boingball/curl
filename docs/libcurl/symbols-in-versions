@@ -44,7 +44,8 @@ CURL_GLOBAL_ALL                 7.8
 CURL_GLOBAL_DEFAULT             7.8
 CURL_GLOBAL_NOTHING             7.8
 CURL_GLOBAL_SSL                 7.8
-CURL_GLOBAL_WIN32               7.8.1
+CURL_GLOBAL_WIN32               7.8.1         8.23.0
+CURL_GLOBAL_WINSOCK             8.23.0
 CURL_HAS_DECLSPEC_ATTRIBUTE     8.13.0
 CURL_HET_DEFAULT                7.59.0
 CURL_HTTP_VERSION_1_0           7.9.1
@@ -177,7 +178,7 @@ CURL_VERSION_KERBEROS5          7.40.0
 CURL_VERSION_LARGEFILE          7.11.1
 CURL_VERSION_LIBZ               7.10
 CURL_VERSION_MULTI_SSL          7.56.0
-CURL_VERSION_NTLM               7.10.6
+CURL_VERSION_NTLM               7.10.6                    8.23.0
 CURL_VERSION_NTLM_WB            7.22.0                    8.8.0
 CURL_VERSION_PSL                7.47.0
 CURL_VERSION_SPNEGO             7.10.8
@@ -211,7 +212,7 @@ CURLAUTH_GSSAPI                 7.55.0
 CURLAUTH_GSSNEGOTIATE           7.10.6        7.38.0
 CURLAUTH_NEGOTIATE              7.38.0
 CURLAUTH_NONE                   7.10.6
-CURLAUTH_NTLM                   7.10.6
+CURLAUTH_NTLM                   7.10.6                    8.23.0
 CURLAUTH_NTLM_WB                7.22.0                    8.8.0
 CURLAUTH_ONLY                   7.21.3
 CURLCLOSEPOLICY_CALLBACK        7.7           7.16.1
@@ -991,8 +992,8 @@ CURLPROTO_RTMPTS                7.21.0        8.20.0
 CURLPROTO_RTSP                  7.20.0
 CURLPROTO_SCP                   7.19.4
 CURLPROTO_SFTP                  7.19.4
-CURLPROTO_SMB                   7.40.0
-CURLPROTO_SMBS                  7.40.0
+CURLPROTO_SMB                   7.40.0        8.23.0
+CURLPROTO_SMBS                  7.40.0        8.23.0
 CURLPROTO_SMTP                  7.20.0
 CURLPROTO_SMTPS                 7.20.0
 CURLPROTO_TELNET                7.19.4

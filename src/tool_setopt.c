@@ -523,8 +523,11 @@ static CURLcode libcurl_generate_mime_part(CURL *curl,
     result = libcurl_generate_slist(part->headers, &slistno);
     if(!result) {
       result = easysrc_addf(&easysrc_code,
-                            "curl_mime_headers(part%d, slist%d, 1);",
+                            "curl_mime_headers(part%d, slist%d, 0);",
                             mimeno, slistno);
+      if(!result)
+        result = easysrc_addf(&easysrc_code,
+                              "curl_slist_free_all(slist%d);", slistno);
       if(!result)
         result = easysrc_addf(&easysrc_code, "slist%d = NULL;", slistno);
     }
@@ -628,6 +631,16 @@ CURLcode tool_setopt_long(CURL *curl, const char *name, CURLoption tag,
                             name, lval);
     }
   }
+  return result;
+}
+
+CURLcode tool_setopt_long_force(CURL *curl, const char *name, CURLoption tag,
+                                long lval)
+{
+  CURLcode result = curl_easy_setopt(curl, tag, lval);
+  if(global->libcurl && !result && (!easysrc_is_first() || lval == 0))
+    result = easysrc_addf(&easysrc_code, "curl_easy_setopt(curl, %s, %ldL);",
+                          name, lval);
   return result;
 }
 
