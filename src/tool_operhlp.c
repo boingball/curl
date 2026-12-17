@@ -210,6 +210,12 @@ CURLcode get_url_file_name(char **filename, const char *url, SANITIZEcode *sc)
       pc2 = strrchr(pc ? pc + 1 : path, '\\');
       if(pc2)
         pc = pc2;
+#ifdef __AMIGA__
+      /* A colon ends a volume name: "S:file" is an absolute path */
+      pc2 = strrchr(pc ? pc + 1 : path, ':');
+      if(pc2)
+        pc = pc2;
+#endif
 
       if(pc) {
         /* duplicate the string beyond the slash */

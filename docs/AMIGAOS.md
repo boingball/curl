@@ -43,6 +43,11 @@ The AmigaOS archive is tested on multiple CPU targets and SSL workloads.
 - curl no longer supports SMB (removed in 8.23.0) or NTLM (removed in 8.24.0).
 - Socket errors are read from bsdsocket.library itself, an upstream fix for
   classic AmigaOS.
+- Security: a server could choose where `-O` and `-J` saved a file, such as
+  `S:` or `LIBS:`. Anything up to the last colon is now removed from the name.
+- Cookie (`-c`), HSTS and alt-svc files are saved. They were left empty.
+- Ctrl-C stops a running transfer.
+- `--cacert`, `--cert` and `--key` no longer freeze the Amiga with HTTPS.
 
 ## What's new in 8.22.0
 
