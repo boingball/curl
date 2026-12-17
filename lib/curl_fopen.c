@@ -54,8 +54,17 @@ UNITTEST char *dirslash(const char *path)
   n = strlen(path);
   if(n) {
     /* find the rightmost path separator, if any */
-    while(n && !IS_SEP(path[n - 1]))
+    while(n && !IS_SEP(path[n - 1])) {
+#ifdef __AMIGA__
+      /* "RAM:file" is in the root of the volume, named by "RAM:" alone */
+      if(path[n - 1] == ':') {
+        if(curlx_dyn_addn(&out, path, n))
+          return NULL;
+        return curlx_dyn_ptr(&out);
+      }
+#endif
       --n;
+    }
     /* remember if a separator was found at all */
     if(n)
       absolute = TRUE;

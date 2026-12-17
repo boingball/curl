@@ -71,7 +71,12 @@ int curlx_win32_mkdir(const char *path);
 #define curlx_stat              stat
 #define curlx_open              open
 #define curlx_close             close
+#if defined(__AMIGA__) && !defined(__amigaos4__)
+int Curl_amiga_rename(const char *oldpath, const char *newpath);
+#define curlx_rename            Curl_amiga_rename
+#else
 #define curlx_rename            rename
+#endif
 #if defined(MSDOS) && !defined(__DJGPP__)
 #define curlx_mkdir(x, y)       mkdir(x)
 #else

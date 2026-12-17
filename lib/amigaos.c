@@ -234,6 +234,69 @@ ADD2EXIT(Curl_amiga_cleanup, -50);
 
 #endif /* !USE_AMISSL */
 
+#ifndef __amigaos4__
+#include <signal.h>
+#include <dos/dos.h>
+
+/*
+ * WaitSelect() that acts on Ctrl-C. On its own, Ctrl-C only interrupts the
+ * wait, which curl sees as a harmless EINTR and tries again. raise() ends the
+ * program, or calls the handler the application has set with signal().
+ */
+int Curl_amiga_select(int nfds, fd_set *readfds, fd_set *writefds,
+                      fd_set *errorfds, struct timeval *timeout)
+{
+  ULONG signals = SIGBREAKF_CTRL_C;
+  int r = WaitSelect(nfds, readfds, writefds, errorfds, timeout, &signals);
+  bool stop = (r == -1) ? (SOCKERRNO == SOCKEINTR) :
+    !!(signals & SIGBREAKF_CTRL_C);
+
+  /* Pressed while not waiting, or left set by the TCP/IP stack */
+  if(SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C)
+    stop = TRUE;
+  if(stop)
+    raise(SIGINT);
+  return r;
+}
+#endif /* !__amigaos4__ */
+
 #endif /* HAVE_PROTO_BSDSOCKET_H */
+
+#ifndef __amigaos4__
+#include <stdio.h>
+
+/*
+ * rename() that replaces an existing file, which AmigaDOS does not do. The
+ * old file is first moved aside, so that it can be put back on failure.
+ */
+int Curl_amiga_rename(const char *oldpath, const char *newpath)
+{
+  const char *name = oldpath + strlen(oldpath);
+  char *aside;
+  int rc;
+
+  if(!rename(oldpath, newpath))
+    return 0;
+
+  /* An extra first letter: AmigaDOS may cut long names at the end */
+  while(name > oldpath && name[-1] != '/' && name[-1] != ':')
+    name--;
+  aside = curl_maprintf("%.*so%s", (int)(name - oldpath), oldpath, name);
+  if(!aside)
+    return -1;
+
+  /* !checksrc! disable BANNEDFUNC 3 */
+  rc = rename(newpath, aside);
+  if(!rc) {
+    rc = rename(oldpath, newpath);
+    if(rc)
+      (void)rename(aside, newpath);
+    else
+      unlink(aside);
+  }
+  curlx_free(aside);
+  return rc;
+}
+#endif /* !__amigaos4__ */
 
 #endif /* __AMIGA__ */

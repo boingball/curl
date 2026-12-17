@@ -396,13 +396,9 @@
      /* use bsdsocket.library directly, instead of libc networking functions */
 #    define _SYS_MBUF_H /* m_len define clashes with curl */
 #    include <proto/bsdsocket.h>
-#    ifdef __amigaos4__
-       int Curl_amiga_select(int nfds, fd_set *readfds, fd_set *writefds,
-                             fd_set *errorfds, struct timeval *timeout);
-#      define select(a, b, c, d, e) Curl_amiga_select(a, b, c, d, e)
-#    else
-#      define select(a, b, c, d, e) WaitSelect(a, b, c, d, e, 0)
-#    endif
+     int Curl_amiga_select(int nfds, fd_set *readfds, fd_set *writefds,
+                           fd_set *errorfds, struct timeval *timeout);
+#    define select(a, b, c, d, e) Curl_amiga_select(a, b, c, d, e)
      /* must not use libc's fcntl() on bsdsocket.library sockfds! */
 #    undef HAVE_FCNTL
 #    undef HAVE_FCNTL_O_NONBLOCK
