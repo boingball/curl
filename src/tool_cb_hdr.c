@@ -190,6 +190,13 @@ static char *parse_filename(const char *ptr, size_t len, char stop)
   if(q)
     p = q + 1;
 
+#ifdef __AMIGA__
+  /* A colon ends a volume name: "S:file" is an absolute path */
+  q = strrchr(p, ':');
+  if(q)
+    p = q + 1;
+#endif
+
   /* make sure the filename does not end in \r or \n */
   q = strchr(p, '\r');
   if(q)
