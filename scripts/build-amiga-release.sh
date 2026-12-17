@@ -193,10 +193,14 @@ for cpu in "${CPUS[@]}"; do
   ((CLEAN_FIRST == 0)) || rm -rf -- "$build_dir"
   mkdir -p -- "$build_dir"
 
+  # clib2's realpath() can't allocate its result: realpath(path, NULL), as curl
+  # calls it, writes the path to address 0 and stops the Amiga. That hung
+  # --cacert, --capath, --cert, --key and --crlfile with TLS. Without it curl
+  # uses the path as given.
   note "Configuring $(cpu_name "$cpu")"
   (
     cd "$build_dir"
-    PKG_CONFIG=true "$ROOT_DIR/configure" \
+    PKG_CONFIG=true ac_cv_func_realpath=no "$ROOT_DIR/configure" \
       --host=m68k-amigaos CC="$CC" AR="$AR" RANLIB="$RANLIB" \
       --disable-shared --disable-ipv6 --disable-dependency-tracking \
       --prefix="$AMIGA_PREFIX" --disable-netrc --without-libpsl \

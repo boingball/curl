@@ -157,7 +157,7 @@ rm -rf build-amiga-000
 mkdir build-amiga-000
 cd build-amiga-000
 
-PKG_CONFIG=true ../configure \
+PKG_CONFIG=true ac_cv_func_realpath=no ../configure \
   --host=m68k-amigaos \
   CC=/opt/amiga/bin/m68k-amigaos-gcc \
   AR=/opt/amiga/bin/m68k-amigaos-ar \
@@ -175,6 +175,11 @@ PKG_CONFIG=true ../configure \
 
 make -j1 V=1
 ```
+
+`ac_cv_func_realpath=no` is required with clib2. Its `realpath()` doesn't allocate
+memory when given `NULL`: it writes the path to address 0, which stops the Amiga
+as soon as `--cacert`, `--capath`, `--cert`, `--key` or `--crlfile` is used with
+TLS.
 
 The static library order is significant. In particular, `-lgcc` must appear
 before the final `-lm` so that GCC soft-float helpers such as `__adddf3` are
