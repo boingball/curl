@@ -29,6 +29,7 @@
 #include "tool_cb_hdr.h"
 #include "tool_cb_wrt.h"
 #include "tool_operate.h"
+#include "tool_operhlp.h"
 #include "tool_libinfo.h"
 
 #ifdef _WIN32
@@ -306,7 +307,7 @@ static bool set_filename(struct OutStruct *outs,
     curlx_safefree(outs->filename);
 
   if(per->config->output_dir) {
-    char *f = curl_maprintf("%s/%s", per->config->output_dir, filename);
+    char *f = output_dir_path(per->config->output_dir, filename);
     curlx_free(filename);
     if(!f)
       return FALSE;

@@ -64,6 +64,23 @@ bool stdin_upload(const char *uploadfile)
 }
 
 /* Convert a CURLUcode into a CURLcode */
+/*
+ * The path of filename in the directory dir, in memory from curl_maprintf().
+ * AmigaOS has no separator after a volume or assign ("RAM:file"), and a
+ * second slash there means the parent directory, so none is added after a
+ * dir ending in ':' or '/'.
+ */
+char *output_dir_path(const char *dir, const char *filename)
+{
+  const char *sep = "/";
+#ifdef __AMIGA__
+  size_t len = strlen(dir);
+  if(len && (dir[len - 1] == ':' || dir[len - 1] == '/'))
+    sep = "";
+#endif
+  return curl_maprintf("%s%s%s", dir, sep, filename);
+}
+
 CURLcode urlerr_cvt(CURLUcode ucode)
 {
   if(ucode == CURLUE_OUT_OF_MEMORY)

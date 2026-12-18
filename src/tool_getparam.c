@@ -1634,7 +1634,12 @@ static ParameterError parse_time_cond(struct OperationConfig *config,
     nextarg++;
     break;
   }
-  config->condtime = (curl_off_t)curl_getdate(nextarg, NULL);
+  {
+    /* curl_getdate() returns a time_t: compare it as one, as -1 is a large
+       positive value where time_t is unsigned (AmigaOS clib2) */
+    time_t when = curl_getdate(nextarg, NULL);
+    config->condtime = (when == (time_t)-1) ? -1 : (curl_off_t)when;
+  }
   if(config->condtime == -1) {
     curl_off_t value;
     /* now let's see if it is a filename to get the time from instead! */

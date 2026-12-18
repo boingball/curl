@@ -48,6 +48,8 @@ The AmigaOS archive is tested on multiple CPU targets and SSL workloads.
 - Cookie (`-c`), HSTS and alt-svc files are saved. They were left empty.
 - Ctrl-C stops a running transfer.
 - `--cacert`, `--cert` and `--key` no longer freeze the Amiga with HTTPS.
+- `--output-dir RAM:` and `--output-dir RAM:dir/` save in the right place.
+- `-z FILE` sends the file's date. It sent the year 2106.
 
 ## What's new in 8.22.0
 

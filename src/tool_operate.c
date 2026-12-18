@@ -1155,7 +1155,7 @@ static CURLcode setup_outfile(struct OperationConfig *config,
   DEBUGASSERT(per->outfile);
 
   if(config->output_dir && *config->output_dir) {
-    char *d = curl_maprintf("%s/%s", config->output_dir, per->outfile);
+    char *d = output_dir_path(config->output_dir, per->outfile);
     curlx_safefree(per->outfile);
     if(d) {
       per->outfile = curlx_strdup(d); /* move to right memory */
