@@ -94,6 +94,8 @@ Release notes
   - Cookie (-c), HSTS and alt-svc files are saved; they were left empty
   - Ctrl-C stops a running transfer
   - --cacert, --cert and --key no longer freeze the Amiga with HTTPS
+  - --output-dir RAM: and --output-dir RAM:dir/ save in the right place
+  - -z FILE sends the file's date; it sent the year 2106
   - Socket errors are read from bsdsocket.library itself, so another task
     can't change them (upstream fix for classic AmigaOS)
   - Built using GCC 13.2, clib2 and soft-float (no FPU)

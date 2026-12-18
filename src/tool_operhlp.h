@@ -32,6 +32,7 @@ bool output_expected(const char *url, const char *uploadfile);
 bool stdin_upload(const char *uploadfile);
 CURLcode add_file_name_to_url(CURL *curl, char **inurlp, const char *filename);
 CURLcode get_url_file_name(char **filename, const char *url, SANITIZEcode *sc);
+char *output_dir_path(const char *dir, const char *filename);
 CURLcode urlerr_cvt(CURLUcode ucode);
 
 #endif /* HEADER_CURL_TOOL_OPERHLP_H */
